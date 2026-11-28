@@ -1,0 +1,4 @@
+# One literal per line, matched case-insensitively. Blank lines and # comments are ignored.
+# Copy to .personal-patterns (git-ignored) and list your nickname, user id and e-mail addresses.
+YourNickname
+123456

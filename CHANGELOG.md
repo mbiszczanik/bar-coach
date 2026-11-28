@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-11-28
+
+First release.
+
+### Added
+
+- Command-line tool (`python -m barcoach`) to sync your BAR 8v8 matches from the Gex API, compute per-match metrics and benchmark them.
+- Checkpoint metrics (version 6) at 5, 8, 12 and 16 minutes, compared with your history on the same map position and with same-role peers.
+- Playbooks per map position, rendered to a tabbed HTML page with players to watch.
+- Build-order comparison against the top quartile on a position, with `--json` output.
+- Agent skills (`analyze`, `buildorder`, `sync`, `trends`) and an installer for them.
+- Personal-data scan (`tools/check_no_personal_data.py`) with a pre-commit hook and a CI check.

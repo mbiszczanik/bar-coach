@@ -1,0 +1,135 @@
+# Command line
+
+```
+python -m barcoach <subcommand> [options]
+```
+
+`sync` and `resolve-user` also need `BARCOACH_CONTACT` (3 to 100 printable ASCII characters), your contact info for the Gex
+User-Agent (for example `discord: yourname`); they exit 2 without it. Every subcommand
+except `resolve-user` reads `BARCOACH_USER_ID` (an integer) and takes
+`--root DIR`, the repo root that holds `data/`, `playbooks/`, `state/` and `build/`
+(default: this checkout). `--help` on any subcommand lists its options. Exit codes are
+listed in [architecture.md](architecture.md#exit-codes).
+
+Only `resolve-user` and `sync` contact the network, and only https://gex.honu.pw. Read
+[gex-api.md](gex-api.md) before running either.
+
+## resolve-user
+
+`resolve-user <name>`: search Gex for a BAR user name and print each matching user id,
+with a previous name where there is one. Uses exactly one request. Exit 1 when nothing
+matches.
+
+## sync
+
+`sync [--budget N]`: fetch your match list and the events of every new, processed 8v8
+match into `data/raw` and the database. `--budget` caps the requests of this run,
+1 to 300 (default 60). Running out of budget is a normal outcome: re-run later to
+continue. Exit 3 when some event fetches failed.
+
+## compute
+
+`compute [--force] [--game-id ID ...]`: compute metrics, roles and milestones for
+synced matches whose metrics version is missing or old.
+
+- `--force`: recompute every match with events, current or not.
+- `--game-id ID`: only this match; repeatable. It also bypasses the
+  `events_available` filter.
+
+## import-raw
+
+`import-raw`: rebuild the database from `data/raw` without any network access.
+Idempotent; a bad payload is counted, reported and skipped (exit 5). Run `compute`
+afterwards.
+
+## matches
+
+`matches [--limit N]`: list your matches, newest first (default 20).
+
+## analyze
+
+`analyze [MATCH] [--cohort spot|role|all] [--json] [--rows]`: benchmark one match.
+
+- `MATCH`: a game id, a unique id prefix, or `latest` (default).
+- `--cohort`: which cohort leads. `spot` is everyone on your position and map across
+  the stored history (default when your position is known), `role` the players with
+  your role in this match, `all` everyone else in the match. The other cohorts are
+  still computed.
+- `--json`: machine-readable output for the `analyze` skill.
+- `--rows`: include every per-metric row in the JSON (large).
+
+The output covers the checkpoint table, the strongest findings tagged with their
+`explore` verdicts, and the position playbook graded milestone by milestone.
+
+## explore
+
+`explore [--map NAME] [--spot LABEL]`: for each map and position, test which metrics
+track skill (mirror pairs) and store the verdicts in `metric_signal`.
+
+- `--map`: only this map, exact name (for example `Supreme Isthmus v2.1`).
+- `--spot`: only this position label, case-insensitive (for example `geo`).
+
+Exit 6 when no match with a known position is computed at the current version.
+
+## trends
+
+`trends [--map NAME] [--spot LABEL] [--last N] [--json]`: recurring weaknesses and
+strengths per position where you have at least 10 matches.
+
+- `--last N`: window of your last N matches per position (default 40).
+- `--map`, `--spot`: filter as in `explore`.
+- `--json`: machine-readable output for the `trends` skill.
+
+Only a full run (no `--map`, no `--spot`, default `--last`) rewrites the block between
+`<!-- trends:begin -->` and `<!-- trends:end -->` in `state/player-model.md`; the rest
+of the file is left alone. Exit 6 when `explore` verdicts are missing or stale, exit 7
+when the player model cannot be written.
+
+## render
+
+`render [--out FILE]`: write every playbook with its numbers as one local HTML page
+(default `build/playbooks.html`): a tab per position, a General tab with the players to
+watch, and a tab per variant with its tempo chart. The page contains other players'
+names; keep it local.
+
+Exit 6 when nothing is computed at the current version or there are no playbooks,
+exit 7 when a playbook is malformed or not UTF-8.
+
+## buildorder
+
+`buildorder SPOT [--map NAME] [--until M[:SS]] [--need MILESTONE] [--faction F]
+[--last N] [--json]`: your opening on one position against the top skill quartile
+there, read from the replays in `data/raw`.
+
+- `SPOT`: position label, case-insensitive.
+- `--map`: exact map name; default the only map where you have enough matches on the
+  position.
+- `--until`: horizon in minutes or m:ss, after 0:00 and at most 20:00 (default 8:00).
+- `--need MILESTONE`: keep only top-quartile teams that reached this milestone.
+- `--faction arm|cor|leg`: default the faction you played most on the position.
+- `--last N`: your last N matches on the position (default 40).
+- `--json`: machine-readable output for the `buildorder` skill.
+
+A match that ended before the horizon leaves an item's share once it ended before the
+item's usual start (the median start among the teams that built it). The report states
+how many matches of each group ended early (`ended_early` in the JSON). When no match of a
+group lasted until an item's usual start, that group has no share for it (`null` in the JSON,
+`-` in the text) and the item is not flagged as a deviation.
+
+Exit 6 when there is too little data (fewer than 10 of your matches or 20
+top-quartile teams after every filter) or no single map qualifies; pass `--map`. A
+blank `SPOT` exits 2.
+
+## Versioning and releases
+
+`python -m barcoach --version` prints the installed version (`barcoach 0.1.0`). The
+version follows Semantic Versioning and lives in two places that a test keeps equal:
+`pyproject.toml` and `barcoach/__init__.py`. The changelog is `CHANGELOG.md`.
+
+To release:
+
+1. Bump both version values.
+2. Move the `Unreleased` entries in `CHANGELOG.md` under the new version.
+3. Commit as `Release vX.Y.Z`.
+4. Tag `vX.Y.Z` on `main`.
+5. Create the GitHub release from that changelog section.

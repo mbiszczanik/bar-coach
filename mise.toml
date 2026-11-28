@@ -1,0 +1,22 @@
+# Same commands as CI (.github/workflows/ci.yml). No [tools]: CI pins Python with setup-python.
+# Run inside the project venv so `python` is its interpreter.
+
+[tasks."check:privacy"]
+description = "Personal-data scan over every tracked file"
+run = "python tools/check_no_personal_data.py --all"
+
+[tasks."check:version"]
+description = "CLI imports and starts"
+run = "python -m barcoach --version"
+
+[tasks."check:tests"]
+description = "Full pytest suite"
+run = "python -m pytest -q"
+
+[tasks.check]
+description = "Offline lane CI runs: privacy scan, CLI start, pytest"
+depends = ["check:privacy", "check:version", "check:tests"]
+
+[tasks."check:fast"]
+description = "Privacy scan and CLI start only, seconds, no credentials, no network"
+depends = ["check:privacy", "check:version"]
