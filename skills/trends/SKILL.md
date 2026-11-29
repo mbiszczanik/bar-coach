@@ -1,9 +1,9 @@
 ---
 name: trends
-description: Your recurring weaknesses and strengths per map position, over your last 40 matches there, against a typical player on that position. Updates state/player-model.md. Run after /sync when there are new matches.
+description: Your recurring weaknesses and strengths per map position, over your last 40 matches there, against a typical player on that position. Updates state/player-model.md. Run after the sync skill when there are new matches.
 ---
 
-# /trends -- What keeps recurring
+# trends -- What keeps recurring
 
 Talk in the language the user writes in, and write the notes in
 `state/player-model.md` in that language too (the user reads them while
@@ -12,8 +12,8 @@ English. Below, "the user" is the player being coached.
 
 ## Preconditions
 
-`BARCOACH_USER_ID` must be set. The metric signals must be current: `/sync`
-runs `compute` and `explore`, which is enough.
+`BARCOACH_USER_ID` must be set. The metric signals must be current: the `sync`
+skill runs `compute` and `explore`, which is enough.
 
 ## Flow
 
@@ -27,10 +27,10 @@ runs `compute` and `explore`, which is enough.
    python -m barcoach trends --json
    ```
 
-   - Exit 2: `BARCOACH_USER_ID` missing or invalid -- see the /sync skill.
+   - Exit 2: `BARCOACH_USER_ID` missing or invalid -- see the `sync` skill.
    - Exit 6: show stderr and act on which message it is. "run explore" (or
-     `/sync`): the metric signals are stale or missing -- tell the user to
-     run `/sync` (or `explore`) and stop. "no position with at least 10 of
+     the sync skill): the metric signals are stale or missing -- tell the user to
+     run the `sync` skill (or `explore`) and stop. "no position with at least 10 of
      your matches": the user has no position with enough matches yet -- say
      so and stop. Different causes; read the message, don't assume.
    - Exit 7: the player model was not written -- malformed markers (stderr

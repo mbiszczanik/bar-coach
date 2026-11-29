@@ -315,7 +315,7 @@ def _signals_for(store: Store, map_name: str, spot: str | None, notes: list[str]
     or under another metric DIRECTION; empty without a note when the user's position
     is unknown."""
     if not signals_current(store, version=METRICS_VERSION):
-        notes.append("metric signals missing or stale -- run explore (or /sync)")
+        notes.append("metric signals missing or stale -- run explore (or the sync skill)")
         return {}
     if spot is None:
         return {}
@@ -478,7 +478,7 @@ def cmd_trends(args: argparse.Namespace) -> int:
     spot = normalize_spot(args.spot) if args.spot else None
     with Store(cfg.db_path) as store:
         if not signals_current(store, version=METRICS_VERSION):
-            print("metric signals missing or stale -- run explore (or /sync)", file=sys.stderr)
+            print("metric signals missing or stale -- run explore (or the sync skill)", file=sys.stderr)
             return 6
         results = run_trends(store, cfg.user_id, version=METRICS_VERSION, last=args.last, map_name=args.map, spot=spot)
     if not results:

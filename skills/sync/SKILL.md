@@ -3,7 +3,7 @@ name: sync
 description: Pull your BAR matches and events from the Gex API into data/raw and SQLite. Run after a play session. Polite by design -- a fixed request budget per run; re-run later to continue.
 ---
 
-# /sync -- Fetch matches from Gex
+# sync -- Fetch matches from Gex
 
 Talk in the language the user writes in. Run the ingest, then report what
 changed.
@@ -48,7 +48,7 @@ address). If it is missing, ask the user for their own; never invent one.
     printed. Show them verbatim. Metrics for the other matches are in place.
     Always run `explore` after `compute` too; its exit 6 ("run compute")
     only means nothing is computed yet. Relay nothing from its table unless
-    the user asks -- `/analyze` uses it. Any other non-zero exit from
+    the user asks -- the `analyze` skill uses it. Any other non-zero exit from
     `explore` -- show stderr verbatim and stop, the same as a `compute`
     failure.
 
@@ -61,7 +61,7 @@ address). If it is missing, ask the user for their own; never invent one.
     optional and personal (`docs/playbooks.md`), so in that case say so in
     one line and do not treat it as a failure.
 
-4. If the budget ran out, say so plainly and suggest running `/sync`
+4. If the budget ran out, say so plainly and suggest running the `sync` skill
    again later. Do not loop or re-run on your own -- the budget exists to
    keep load on gex.honu.pw at a personal scale.
 
