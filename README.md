@@ -2,6 +2,8 @@
 
 Coaching tool for Beyond All Reason 8v8 matches.
 
+An unofficial community tool, not affiliated with the Beyond All Reason project or with Gex.
+
 ## What it does
 
 bar-coach fetches your own 8v8 matches from the [Gex](https://gex.honu.pw) API, computes
@@ -25,7 +27,14 @@ Everything runs locally from a SQLite database built from the fetched data. See
 
 ## Quickstart
 
-Python 3.12 or newer. Before the first `resolve-user` or `sync`, read
+Python 3.12 or newer. Get the code:
+
+```
+git clone https://github.com/mbiszczanik/bar-coach.git
+cd bar-coach
+```
+
+Before the first `resolve-user` or `sync`, read
 [docs/gex-api.md](docs/gex-api.md): the Gex API policy asks for contact info in the
 User-Agent, which you give in `BARCOACH_CONTACT`.
 
@@ -124,6 +133,11 @@ author's policy asks. Fetch only your own matches. Details:
 Early (0.x) version: commands, metrics and file formats may still change.
 
 Fixtures: tests use fully invented matches generated without replay input (see [tests/fixtures/README.md](tests/fixtures/README.md)).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Report security
+problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
