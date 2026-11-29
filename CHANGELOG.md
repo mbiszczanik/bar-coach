@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Skills and CLI messages name skills by name ("the sync skill") instead of a slash command, so agents that do not invoke skills with `/` read them the same way.
+
 ## [0.1.0] - 2026-11-28
 
 First release.

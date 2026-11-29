@@ -3,14 +3,14 @@ name: buildorder
 description: Your opening build order on one map position against the top quartile of players there, read from the replays in data/raw -- what they start earlier or more often, and what only you build. Use when you ask about your build order, your opening or what to build first on a position.
 ---
 
-# /buildorder -- Your opening against the best on your position
+# buildorder -- Your opening against the best on your position
 
 Talk in the language the user writes in. Unit names stay in English, as the
 game shows them. Below, "the user" is the player being coached.
 
 ## Preconditions
 
-`BARCOACH_USER_ID` must be set and the user's matches computed (`/sync`).
+`BARCOACH_USER_ID` must be set and the user's matches computed (the `sync` skill).
 
 ## Flow
 

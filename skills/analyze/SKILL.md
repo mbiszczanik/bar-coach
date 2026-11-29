@@ -1,9 +1,9 @@
 ---
 name: analyze
-description: Coach you on one of your BAR 8v8 matches. Benchmarks your checkpoint metrics (5/8/12/16 min) against players on your map position across your history and against same-role peers in that match, then discusses the strongest deviations. Argument: game id, id prefix, or "latest" (default).
+description: Coach you on one of your BAR 8v8 matches. Benchmarks your checkpoint metrics (5/8/12/16 min) against players on your map position across your history and against same-role peers in that match, then discusses the strongest deviations. Takes a game id, an id prefix or "latest" (default) from the request.
 ---
 
-# /analyze -- One-match coaching session
+# analyze -- One-match coaching session
 
 Talk in the language the user writes in. Data comes only from the CLI; never
 fetch anything from gex.honu.pw yourself and never estimate a number the
@@ -19,11 +19,11 @@ report does not contain. Below, "the user" is the player being coached.
 
    Exit 6: read stderr and act on it -- "no match" or "ambiguous prefix": run
    `python -m barcoach matches --limit 15`, show the list, ask
-   which one; "no metrics": tell the user to run `/sync` first; a message
+   which one; "no metrics": tell the user to run the `sync` skill first; a message
    naming a playbook file (a `.md` path under `playbooks/`, with the file and
    often a line number): this is a malformed playbook, not a sync problem --
    quote the message verbatim and tell the user to fix that file. Exit 2:
-   `BARCOACH_USER_ID` missing -- see the /sync skill. Any other non-zero exit:
+   `BARCOACH_USER_ID` missing -- see the `sync` skill. Any other non-zero exit:
    show stderr verbatim and stop.
 
 2. Read the JSON. `cohorts` holds up to three benchmarks keyed `spot`, `role`,
@@ -40,7 +40,7 @@ report does not contain. Below, "the user" is the player being coached.
    verdict for this metric at this checkpoint on the user's map position
    (`tracks_skill`: stronger players on this position reliably do better in
    it; `concordance` is the share of mirror pairs where they did). A note
-   reading "metric signals missing or stale" means run `/sync` (it runs
+   reading "metric signals missing or stale" means run the `sync` skill (it runs
    `explore`); every `signal` is then null and findings keep their plain
    percentile order (by distance from the middle).
 
@@ -86,7 +86,7 @@ report does not contain. Below, "the user" is the player being coached.
 
 5. Check `notes` for one starting "playbook skipped" -- this can appear even
    though `playbook` is null (a stale metrics version); say so in one line
-   ("run `/sync` (it recomputes stale matches)") and treat
+   ("run the `sync` skill (it recomputes stale matches)") and treat
    the playbook part as done for this match.
 
    Otherwise, if `playbook` is present (null with no note only means the user wrote
@@ -167,7 +167,7 @@ report does not contain. Below, "the user" is the player being coached.
   caveat.
 - `match.duration_frames / 30` is the in-game length in seconds; null for
   matches stored before the column existed (the text header then shows `?`)
-  -- tell the user `/sync` or `import-raw` fills it, do not run either from
+  -- tell the user the `sync` skill or `import-raw` fills it, do not run either from
   here. `match.duration_ms` is wall-clock; do not derive rates from it.
 - Playbook times are in-game seconds (`at_s`, `target_s`); say them as m:ss.
 - Do not speculate about positioning, map control or micro; the data has none.
@@ -175,7 +175,7 @@ report does not contain. Below, "the user" is the player being coached.
 ## Do not
 
 - Run `sync`, `compute` or `import-raw` from here; tell the user to run
-  `/sync` if the match is missing or has no metrics.
+  the `sync` skill if the match is missing or has no metrics.
 - Present more than three findings unprompted, or advise before asking.
 - Pass anything but the match ref, `--json`, `--cohort` and `--rows` to
   `analyze` (use `--cohort` only if the user asks to lead with a different

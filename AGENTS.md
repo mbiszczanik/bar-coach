@@ -77,6 +77,9 @@ Tests: `python -m pytest -q`.
 | `trends` | After `sync` with new matches: recurring weaknesses and strengths per position; updates the player model. |
 | `buildorder` | Questions about the opening or what to build first on a position; on request, writes a `## Practice build order` section into `state/player-model.md`. |
 
+The skills name no model or tool. An agent without skill support reads `skills/<name>/SKILL.md` and
+follows it.
+
 ## Rules
 
 - Contact no network service except through `python -m barcoach sync` (and
