@@ -61,6 +61,8 @@ Tests: `python -m pytest -q`.
   Never stage it or use index flags to hide private changes in a tracked file.
 - `build/` is ignored: the rendered playbook page and the player's cheat cards, a copy of
   `templates/cheat-card.html` with its JSON block filled in.
+- `widgets/` holds the in-game checklist widget and its example config. A player's own
+  config lives in the BAR data folder (`LuaUI/Config/barcoach_checklist.lua`), never here.
 - `.personal-patterns` is ignored: one literal per line (the player's name, id) that the
   personal-data scan must never find in a tracked file.
 - The harness links made by `tools/install_skills.py` are ignored.

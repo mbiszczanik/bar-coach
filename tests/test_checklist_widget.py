@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+WIDGETS = Path(__file__).resolve().parents[1] / "widgets"
+
+
+def test_widget_is_display_only() -> None:
+    lua = (WIDGETS / "barcoach_checklist.lua").read_text(encoding="utf-8")
+    assert "function widget:GetInfo()" in lua
+    # A widget that gives orders is blocked where lobbies disable unit control.
+    assert "GiveOrder" not in lua
+    assert "control = true" not in lua
+
+
+def test_example_config_reminders() -> None:
+    cfg = (WIDGETS / "barcoach_checklist.config.example.lua").read_text(encoding="utf-8")
+    position = re.search(r'position = "(\w+)"', cfg)
+    assert position and f"{position.group(1)} = {{" in cfg, "position must name a list"
+    lists = re.findall(r"\n\t\t\w+ = \{\n(.*?)\n\t\t\},", cfg, re.S)
+    assert lists
+    for body in lists:
+        times = re.findall(r'at = "([^"]*)"', body)
+        assert 1 <= len(times) <= 3
+        assert all(re.fullmatch(r"\d{1,2}:\d{2}", t) for t in times)
