@@ -75,6 +75,10 @@ Playbooks are optional and personal: this repository ships none. To grade your b
 line, write one for a position you play (see [docs/playbooks.md](docs/playbooks.md)).
 Without playbooks `analyze` skips that part and `render` exits 6.
 
+For use while playing, copy [templates/cheat-card.html](templates/cheat-card.html) to
+`build/` and edit its JSON block: one card per position with at most three timed checks,
+for a second screen or for printing. An agent fills only that block, not the page.
+
 Install the personal-data scan as a pre-commit hook:
 
 ```powershell

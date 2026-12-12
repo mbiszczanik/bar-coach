@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Contributing guide, security policy, code of conduct, issue and pull request templates.
+- `templates/cheat-card.html`: in-game cheat cards, one per position with at most three timed checks, filled from a JSON block, for a second screen or A6 print.
 
 ### Changed
 

@@ -90,3 +90,11 @@ game shows them. Below, "the user" is the player being coached.
    command line used in its heading or first sentence. This section is the
    user's own: it may be in the user's language and is never committed;
    everything committed is English.
+
+7. The user may ask for a card to use while playing. Copy
+   `templates/cheat-card.html` to `build/cheat-cards.html` once (keep an existing
+   copy) and edit only its JSON block: one card per position, a one-line `focus`
+   and at most three `checks` (`at` as m:ss, `do` as one short line), taken from
+   the practice build order. Write every `<` inside a string as `\u003c`, so
+   card text cannot close the data block. Never edit the template itself for
+   one player.

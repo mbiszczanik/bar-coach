@@ -59,7 +59,8 @@ Tests: `python -m pytest -q`.
   `trends` creates the ignored `state/player-model.md` and writes between the trends
   markers. Private notes and practice build orders belong only in that local file.
   Never stage it or use index flags to hide private changes in a tracked file.
-- `build/` is ignored: the rendered playbook page.
+- `build/` is ignored: the rendered playbook page and the player's cheat cards, a copy of
+  `templates/cheat-card.html` with its JSON block filled in.
 - `.personal-patterns` is ignored: one literal per line (the player's name, id) that the
   personal-data scan must never find in a tracked file.
 - The harness links made by `tools/install_skills.py` are ignored.
