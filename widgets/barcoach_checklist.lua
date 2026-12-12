@@ -27,7 +27,8 @@ local spGetMyTeamID = Spring.GetMyTeamID
 local spGetSpectatingState = Spring.GetSpectatingState
 
 local config, checks, shown = nil, {}, {}
-local banner, bannerUntil = nil, 0
+-- Reminder and energy warning keep separate lines, so one never hides the other.
+local banners = { reminder = { y = 0.72 }, warning = { y = 0.66 } }
 local fullCount = 0
 local vsx, vsy = 0, 0
 local font
@@ -55,8 +56,8 @@ local function selectList(name)
 	Spring.Echo("bar-coach checklist: list " .. name .. ", " .. #checks .. " reminders")
 end
 
-local function show(text, seconds)
-	banner, bannerUntil = text, spGetGameSeconds() + seconds
+local function show(kind, text, seconds)
+	banners[kind].text, banners[kind].untilS = text, spGetGameSeconds() + seconds
 end
 
 function widget:ViewResize()
@@ -99,7 +100,7 @@ function widget:GameFrame(frame)
 		if not shown[i] and now >= check.at then
 			shown[i] = true
 			if now < check.at + showSeconds then
-				show(check.text, showSeconds)
+				show("reminder", check.text, showSeconds)
 			end
 		end
 	end
@@ -110,28 +111,34 @@ function widget:GameFrame(frame)
 	if current and storage and storage > 0 and current >= storage * ENERGY_FULL_SHARE then
 		fullCount = fullCount + 1
 		if fullCount == ENERGY_FULL_CHECKS then
-			show("ENERGY FULL: build converters or spend it", 4)
+			show("warning", "ENERGY FULL: build converters or spend it", 4)
 		end
 	else
 		fullCount = 0
 	end
 end
 
-function widget:DrawScreen()
-	if not banner or spGetGameSeconds() >= bannerUntil then
-		return
-	end
-	local size = math.floor(vsy / 32)
-	local x, y = vsx * 0.5, vsy * 0.72
+local function drawBanner(text, y, size)
+	local x = vsx * 0.5
 	if font then
 		font:Begin()
 		font:SetTextColor(1, 0.8, 0.2, 1)
 		font:SetOutlineColor(0, 0, 0, 1)
-		font:Print(banner, x - font:GetTextWidth(banner) * size / 2, y, size, "o")
+		font:Print(text, x - font:GetTextWidth(text) * size / 2, y, size, "o")
 		font:End()
 	else
 		gl.Color(1, 0.8, 0.2, 1)
-		gl.Text(banner, x, y, size, "oc")
+		gl.Text(text, x, y, size, "oc")
 		gl.Color(1, 1, 1, 1)
+	end
+end
+
+function widget:DrawScreen()
+	local now = spGetGameSeconds()
+	local size = math.floor(vsy / 32)
+	for _, b in pairs(banners) do
+		if b.text and now < b.untilS then
+			drawBanner(b.text, vsy * b.y, size)
+		end
 	end
 end

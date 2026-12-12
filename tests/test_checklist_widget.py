@@ -24,3 +24,10 @@ def test_example_config_reminders() -> None:
         times = re.findall(r'at = "([^"]*)"', body)
         assert 1 <= len(times) <= 3
         assert all(re.fullmatch(r"\d{1,2}:\d{2}", t) for t in times)
+
+
+def test_reminder_and_energy_warning_use_separate_lines() -> None:
+    lua = (WIDGETS / "barcoach_checklist.lua").read_text(encoding="utf-8")
+    # One shared banner let the energy warning overwrite a reminder before it was drawn.
+    assert 'show("reminder",' in lua and 'show("warning",' in lua
+    assert re.search(r"banners = \{ reminder = \{ y = [\d.]+ \}, warning = \{ y = [\d.]+ \} \}", lua)
