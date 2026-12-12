@@ -20,3 +20,12 @@ def test_template_card_data_is_valid() -> None:
         for check in card["checks"]:
             assert re.fullmatch(r"\d{1,2}:\d{2}", check["at"])
             assert check["do"]
+
+
+def test_escape_guidance_keeps_payload_inert() -> None:
+    html = TEMPLATE.read_text(encoding="utf-8")
+    assert "as \\u003c" in html, "the editing note must show the literal \\u003c escape"
+    payload = {"cards": [{"position": "x", "checks": [{"at": "5:00", "do": "</script><script>alert(1)</script>"}]}]}
+    block = json.dumps(payload).replace("<", "\\u003c")
+    assert "</script" not in block
+    assert json.loads(block) == payload
