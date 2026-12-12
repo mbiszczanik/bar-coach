@@ -38,3 +38,9 @@ def test_widget_avoids_handler_calls_user_widgets_lack() -> None:
     # BAR logs "widgetHandler.<name> is not available to user widgets" for these.
     for call in ("RemoveWidget(", "DisableWidget(", "EnableWidget("):
         assert f"widgetHandler:{call}" not in lua and f"widgetHandler.{call}" not in lua
+
+
+def test_reminders_due_together_are_joined() -> None:
+    lua = (WIDGETS / "barcoach_checklist.lua").read_text(encoding="utf-8")
+    # Two reminders at the same time used to replace each other; the later one now appends.
+    assert re.search(r'if kind == "reminder" and b\.text and now < b\.untilS then\n\t\ttext = b\.text \.\. ', lua)

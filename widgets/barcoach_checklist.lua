@@ -58,7 +58,12 @@ local function selectList(name)
 end
 
 local function show(kind, text, seconds)
-	banners[kind].text, banners[kind].untilS = text, spGetGameSeconds() + seconds
+	local b, now = banners[kind], spGetGameSeconds()
+	-- A reminder due while another is on screen joins it instead of replacing it.
+	if kind == "reminder" and b.text and now < b.untilS then
+		text = b.text .. "   |   " .. text
+	end
+	b.text, b.untilS = text, now + seconds
 end
 
 function widget:ViewResize()
