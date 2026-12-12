@@ -10,8 +10,8 @@ data folder, not in this repository.
 
 ## Install
 
-1. Find your BAR data folder: the one that holds `LuaUI/Config/BAR.lua` (the game
-   creates it on first start; the launcher can open the install folder).
+1. Find your BAR data folder: the `data` folder inside the BAR install folder, the one
+   that holds `LuaUI/Config/BYAR.lua` (the game creates it on first start).
 2. Copy `widgets/barcoach_checklist.lua` to `<data folder>/LuaUI/Widgets/`.
 3. Copy `widgets/barcoach_checklist.config.example.lua` to
    `<data folder>/LuaUI/Config/barcoach_checklist.lua` and replace the example lists

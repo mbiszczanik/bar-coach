@@ -31,3 +31,10 @@ def test_reminder_and_energy_warning_use_separate_lines() -> None:
     # One shared banner let the energy warning overwrite a reminder before it was drawn.
     assert 'show("reminder",' in lua and 'show("warning",' in lua
     assert re.search(r"banners = \{ reminder = \{ y = [\d.]+ \}, warning = \{ y = [\d.]+ \} \}", lua)
+
+
+def test_widget_avoids_handler_calls_user_widgets_lack() -> None:
+    lua = (WIDGETS / "barcoach_checklist.lua").read_text(encoding="utf-8")
+    # BAR logs "widgetHandler.<name> is not available to user widgets" for these.
+    for call in ("RemoveWidget(", "DisableWidget(", "EnableWidget("):
+        assert f"widgetHandler:{call}" not in lua and f"widgetHandler.{call}" not in lua

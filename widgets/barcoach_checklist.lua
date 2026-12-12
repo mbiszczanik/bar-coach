@@ -30,6 +30,7 @@ local config, checks, shown = nil, {}, {}
 -- Reminder and energy warning keep separate lines, so one never hides the other.
 local banners = { reminder = { y = 0.72 }, warning = { y = 0.66 } }
 local fullCount = 0
+local spectator = false
 local vsx, vsy = 0, 0
 local font
 
@@ -66,10 +67,8 @@ function widget:ViewResize()
 end
 
 function widget:Initialize()
-	if spGetSpectatingState() then
-		widgetHandler:RemoveWidget()
-		return
-	end
+	-- widgetHandler:RemoveWidget is not available to user widgets, so spectators only go idle.
+	spectator = spGetSpectatingState()
 	local ok, loaded = pcall(VFS.Include, CONFIG_PATH, {})
 	if ok and type(loaded) == "table" then
 		config = loaded
@@ -91,7 +90,7 @@ function widget:TextCommand(command)
 end
 
 function widget:GameFrame(frame)
-	if frame % 30 ~= 15 then
+	if spectator or frame % 30 ~= 15 then
 		return
 	end
 	local now = spGetGameSeconds()
@@ -124,7 +123,7 @@ local function drawBanner(text, y, size)
 		font:Begin()
 		font:SetTextColor(1, 0.8, 0.2, 1)
 		font:SetOutlineColor(0, 0, 0, 1)
-		font:Print(text, x - font:GetTextWidth(text) * size / 2, y, size, "o")
+		font:Print(text, x, y, size, "co")
 		font:End()
 	else
 		gl.Color(1, 0.8, 0.2, 1)
