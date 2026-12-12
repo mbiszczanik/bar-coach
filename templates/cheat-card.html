@@ -22,18 +22,21 @@
   .card .at { min-width: 3.6rem; font: 700 1.6rem/1 ui-monospace, monospace; color: var(--accent); }
   .card .do { font-size: 1.15rem; }
   .card .note { margin-top: .6rem; color: var(--muted); font-size: .85rem; }
+  @page { size: A6 landscape; margin: 5mm; }
   @media print {
     :root { --bg: #fff; --fg: #000; --muted: #444; --accent: #000; --card: #fff; }
     body { padding: 0; }
     #cards { display: block; }
-    .card { width: 138mm; min-height: 95mm; margin: 0 0 5mm; break-inside: avoid; page-break-inside: avoid; }
+    .card { box-sizing: border-box; width: 100%; height: 95mm; overflow: hidden; margin: 0; break-inside: avoid; break-after: page; }
+    .card:last-child { break-after: auto; }
   }
 </style>
 </head>
 <body>
 <div id="cards"></div>
 
-<!-- Edit this block only. "checks": at most three, as {"at": "m:ss", "do": "..."}. -->
+<!-- Edit this block only. "checks": at most three, as {"at": "m:ss", "do": "..."}.
+     Write every < inside a string as <, or text like </script> ends this block. -->
 <script type="application/json" id="card-data">
 {
   "cards": [
