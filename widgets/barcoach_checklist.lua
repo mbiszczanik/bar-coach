@@ -122,27 +122,41 @@ function widget:GameFrame(frame)
 	end
 end
 
-local function drawBanner(text, y, size)
+-- Reminder: gold text, warning: red text; each on a dark strip with a coloured edge.
+local COLORS = { reminder = { 1, 0.82, 0.25 }, warning = { 1, 0.35, 0.3 } }
+local FADE_SECONDS = 1
+
+local function drawBanner(kind, text, y, size, alpha)
+	local c = COLORS[kind]
 	local x = vsx * 0.5
+	local width = (font and font:GetTextWidth(text) or gl.GetTextWidth(text)) * size
+	local padX, padY = size * 0.8, size * 0.45
+	local x1, x2 = x - width / 2 - padX, x + width / 2 + padX
+	local y1, y2 = y - size / 2 - padY, y + size / 2 + padY
+	gl.Color(0, 0, 0, 0.6 * alpha)
+	gl.Rect(x1, y1, x2, y2)
+	gl.Color(c[1], c[2], c[3], 0.9 * alpha)
+	gl.Rect(x1, y1, x1 + size * 0.2, y2)
 	if font then
 		font:Begin()
-		font:SetTextColor(1, 0.8, 0.2, 1)
-		font:SetOutlineColor(0, 0, 0, 1)
-		font:Print(text, x, y, size, "co")
+		font:SetTextColor(c[1], c[2], c[3], alpha)
+		font:SetOutlineColor(0, 0, 0, alpha)
+		font:Print(text, x, y, size, "cvo")
 		font:End()
 	else
-		gl.Color(1, 0.8, 0.2, 1)
-		gl.Text(text, x, y, size, "oc")
-		gl.Color(1, 1, 1, 1)
+		gl.Color(c[1], c[2], c[3], alpha)
+		gl.Text(text, x, y, size, "cvo")
 	end
+	gl.Color(1, 1, 1, 1)
 end
 
 function widget:DrawScreen()
 	local now = spGetGameSeconds()
-	local size = math.floor(vsy / 32)
-	for _, b in pairs(banners) do
+	local size = math.floor(vsy / 40)
+	for kind, b in pairs(banners) do
 		if b.text and now < b.untilS then
-			drawBanner(b.text, vsy * b.y, size)
+			local alpha = math.min(1, (b.untilS - now) / FADE_SECONDS)
+			drawBanner(kind, b.text, vsy * b.y, size, alpha)
 		end
 	end
 end
