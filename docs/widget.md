@@ -34,6 +34,6 @@ data folder, not in this repository.
   disables only unit-control widgets does not affect it.
 - The energy warning compares stored energy with storage (97 percent for two seconds);
   it does not read the engine's wasted-energy value.
-- This first version has not been tested in a game yet. If it fails to load, the
+- This first version has been tried in a few local games only. If it fails to load, the
   console line starting with `bar-coach checklist` or the infolog names the error;
   please report it in an issue.
