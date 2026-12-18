@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows
 
 - Contributing guide, security policy, code of conduct, issue and pull request templates.
 - `templates/cheat-card.html`: in-game cheat cards, one per position with at most three timed checks, filled from a JSON block, for a second screen or A6 print.
+- `widgets/barcoach_checklist.lua`: a display-only BAR user widget that shows your timed reminders from a config file and warns when energy storage is full (`docs/widget.md`).
 
 ### Changed
 

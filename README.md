@@ -78,6 +78,9 @@ Without playbooks `analyze` skips that part and `render` exits 6.
 For use while playing, copy [templates/cheat-card.html](templates/cheat-card.html) to
 `build/` and edit its JSON block: one card per position with at most three timed checks,
 for a second screen or for printing. An agent fills only that block, not the page.
+The same reminders can appear in the game itself: the user widget in
+[widgets/](widgets/) shows them at their times and warns when energy storage is full
+(see [docs/widget.md](docs/widget.md)).
 
 Install the personal-data scan as a pre-commit hook:
 
