@@ -21,7 +21,8 @@ Follow the Quickstart in [README.md](README.md), then:
 
 Run `mise run check` (personal-data scan, CLI start, tests) inside the project venv, or
 `python tools/check_no_personal_data.py --all` and `python -m pytest -q`. CI runs the same
-checks on every pull request; it must be green before a merge.
+checks on every pull request; it must be green before a merge. The checklist widget test runs
+only where `luajit` is on PATH (skipped otherwise); CI installs it.
 
 ## Personal data
 
