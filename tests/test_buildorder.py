@@ -468,3 +468,13 @@ def test_render_lua_keeps_replay_text_out_of_the_code():
     assert all(line.startswith(("--", "arm = {", "\t{ unit = ", "},")) for line in out.splitlines())
     assert "os.exit" not in out.split("\n", 1)[1]
     assert '{ unit = "armwin", count = 1, by = "1:00" },' in out
+
+
+def test_render_lua_keeps_the_highest_count_of_a_run():
+    # Each k has its own sample, so a higher k can have the earlier median.
+    rows = [ItemRow("Metal Extractor", "armmex", 2, 1.0, 62.5, 1.0, 70.0, False),
+            ItemRow("Metal Extractor", "armmex", 1, 1.0, 100.0, 1.0, 100.0, False)]
+    bo = BuildOrder("Example Map v1.0", "geo", "arm", 480, None, 30.0, 10, 20, 12, 0.1, 10,
+                    {}, {}, rows, [], [], [])
+    out = render_lua(bo, today="2026-12-19")
+    assert '\t{ unit = "armmex", count = 2, by = "1:03" },' in out and "count = 1" not in out

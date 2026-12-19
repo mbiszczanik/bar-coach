@@ -361,7 +361,8 @@ def render_lua(bo: BuildOrder, *, today: str) -> str:
         if not re.fullmatch(r"[a-z0-9_]+", r.definition):
             continue   # replay text: anything else could close the Lua string
         if steps and steps[-1].definition == r.definition:
-            steps[-1] = r
+            if r.k > steps[-1].k:   # each k has its own sample, so a lower k can sort later
+                steps[-1] = r
         else:
             steps.append(r)
     head = re.sub(r"[\r\n]+", " ", f"{bo.spot} on {bo.map_name}, {bo.faction}")

@@ -69,7 +69,8 @@ front = {
   the panel's top-left corner, as fractions of the screen (default `{ 0.78, 0.9 }`).
 - Switching the list (`/luaui barcoach tech`) keeps what you have built. Enabled in the
   middle of a game, the widget starts from the units you have alive at that moment, and
-  steps already reached show the time you enabled it.
+  steps already reached show the time you enabled it. Without a living commander then, it
+  cannot tell your faction and shows no panel.
 
 ## Limits
 

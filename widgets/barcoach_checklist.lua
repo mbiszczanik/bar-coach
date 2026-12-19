@@ -61,6 +61,9 @@ local function advance()
 	if cur and cur ~= build.current and now >= build.steps[cur].by then
 		build.steps[cur].beeped = true -- already late when it became current: no sound, so misses never chain
 	end
+	if not cur and #build.steps > 0 then
+		build.allDoneAt = build.allDoneAt or now
+	end
 	build.current = cur
 end
 
@@ -71,7 +74,7 @@ local function buildEntryError(e)
 		return "unknown unit " .. tostring(e.unit)
 	elseif type(e.count) ~= "number" or e.count < 1 or e.count % 1 ~= 0 then
 		return "count must be a whole number of at least 1"
-	elseif not parseTime(e.by) then
+	elseif type(e.by) ~= "string" or not parseTime(e.by) then
 		return "by must be m:ss"
 	end
 end
@@ -102,7 +105,8 @@ end
 local function countUnit(defID, n)
 	counts[defID] = (counts[defID] or 0) + (n or 1)
 	if not faction then
-		local prefix = UnitDefs[defID] and string.match(UnitDefs[defID].name or "", "^(%a%a%a)")
+		-- Only the commander names the faction: a unit an ally gave may be of another one.
+		local prefix = UnitDefs[defID] and string.match(UnitDefs[defID].name or "", "^(%a%a%a)com$")
 		if prefix == "arm" or prefix == "cor" or prefix == "leg" then
 			faction = prefix
 			selectBuild()
@@ -322,11 +326,8 @@ local function drawBuildPanel(now, size)
 		return
 	end
 	local cur = build.current
-	if not cur then
-		build.allDoneAt = build.allDoneAt or now
-		if now > build.allDoneAt + HIDE_AFTER_DONE then
-			return
-		end
+	if not cur and now > (build.allDoneAt or now) + HIDE_AFTER_DONE then
+		return
 	end
 	local first = math.max(1, (cur or #steps + 1) - 1)
 	local last = math.min(#steps, first + (config.showBuild or 4) - 1)

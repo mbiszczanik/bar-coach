@@ -156,7 +156,8 @@ f:write('return { position = "front", lists = {\n'
 	.. '  { unit = "armlab", count = 1, by = "2:10" }, { unit = "armmex", count = 4, by = "3:00" } } } },\n'
 	.. ' tech = { build = { arm = { { unit = "armmex", count = 2, by = "5:00" } } } },\n'
 	.. ' typo = { build = { arm = { { unit = "armnope", count = 1, by = "1:00" }, { unit = "armmex", count = 0, by = "x" },\n'
-	.. '  { unit = "armmex", count = 1, by = "4:00" } } } } } }\n')
+	.. '  { unit = "armmex", count = 1, by = "4:00" } } } },\n'
+	.. ' typo2 = { build = { arm = { { unit = "armmex", count = 1, by = true }, { unit = "armmex", count = 1, by = "4:00" } } } } } }\n')
 f:close()
 local function at(seconds)
 	state.frame = seconds * 30 + 15
@@ -252,6 +253,14 @@ check("valid entry after bad ones still tracked", #sounds == 1)
 
 reset({ config = buildCfg })
 built(9)
+local switched = pcall(widget.TextCommand, widget, "barcoach typo2")
+check("a non-text deadline does not fail", switched)
+check("a non-text deadline is reported", echoed("list typo2, build entry 1: by must be m:ss"))
+at(241)
+check("entry after a non-text deadline still tracked", #sounds == 1)
+
+reset({ config = buildCfg })
+built(9)
 built(1, 2)
 widget:TextCommand("barcoach tech")
 at(301)
@@ -263,6 +272,18 @@ check("mid-game enable seeds counters from living units", #sounds == 0)
 reset({ config = buildCfg, frame = 900, counts = { [9] = 1 } })
 at(36)
 check("mid-game seed tracks remaining steps", #sounds == 1)
+
+-- The faction comes from the commander, never from a unit an ally gave.
+reset({ config = buildCfg, frame = 900, counts = { [11] = 1 } })
+check("a gifted unit alone sets no faction", not echoed("no build order for cor"))
+reset({ config = buildCfg, frame = 900, counts = { [11] = 1, [9] = 1 } })
+at(36)
+check("mid-game faction follows the commander", not echoed("no build order for cor") and #sounds == 1)
+reset({ config = buildCfg })
+built(11)
+built(9)
+at(36)
+check("a gift before the commander does not set the faction", #sounds == 1)
 
 reset({ config = buildCfg, spectator = true })
 built(9)
@@ -297,19 +318,28 @@ check("next step's icon is drawn", textures[2] == "#2" or textures[1] == "#2")
 state.frame = 90 * 30
 out = draw()
 check("late current step shows its delay", out:find("+10 s", 1, true) ~= nil)
+state.frame = 200 * 30
 built(2, 2)
 built(3)
 built(1, 2)
-state.frame = 200 * 30
+state.frame = 205 * 30
 out = draw()
 check("finished build order still shows briefly", out:find("Metal Extractor", 1, true) ~= nil)
 state.frame = 211 * 30
 out = draw()
 check("finished build order hides after 10 s", out:find("Metal Extractor", 1, true) == nil and #textures == 0)
+reset({ config = buildCfg })
+built(9)
+built(1, 4)
+built(2, 2)
+built(3)
+state.frame = 15 * 30
+check("hide timer starts when the last step is done, not at the first draw", draw() == "" and #textures == 0)
 
 reset({ config = buildCfg, spectator = true })
 built(9)
-check("spectator sees no panel", #textures == 0 and draw() == "" and #textures == 0)
+out = draw()
+check("spectator sees no panel", out == "" and #textures == 0)
 reset({ config = buildCfg })
 check("no panel before the faction is known", draw() == "" and #textures == 0)
 os.remove(buildCfg)
