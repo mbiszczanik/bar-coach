@@ -36,6 +36,41 @@ data folder, not in this repository.
   `energyWarning = false` to turn the energy warning off.
 - The widget does not run for spectators.
 
+## Build order panel
+
+A list can carry a build order. The widget then shows a small panel with the next steps,
+ticks each one by itself and shows how many seconds you are ahead of or behind it.
+
+```lua
+front = {
+	{ at = "5:00", text = "Keep 400 metal banked" },
+	build = {
+		arm = {
+			{ unit = "armmex", count = 2, by = "0:40" },
+			{ unit = "armwin", count = 3, by = "1:30" },
+		},
+	},
+},
+```
+
+- `build` has one block per faction (`arm`, `cor`, `leg`). The widget takes your faction
+  from your commander; with no block for it, the panel stays hidden and the console says so.
+- `unit` is the unit's internal name, `count` how many you have started since the game
+  began, `by` the target time. A step is done when the count is reached, even if a later
+  step finished first; the first unfinished step is the current one.
+- Counting starts with construction, so a building you cancel or lose still counts, and
+  a unit an ally gives you counts too.
+- When the current step's time passes unfinished, one short beep plays, once per step. A
+  step that is already late when it becomes current does not beep.
+- `python -m barcoach buildorder <spot> --lua` prints a draft from the top quartile's
+  opening on that position. Paste it under `build` of the list named after the spot
+  (`front`, `geo`, `second-front`), then edit it to your own plan.
+- `showBuild` sets how many steps show at once (default 4). `buildPanel = { x, y }` moves
+  the panel's top-left corner, as fractions of the screen (default `{ 0.78, 0.9 }`).
+- Switching the list (`/luaui barcoach tech`) keeps what you have built. Enabled in the
+  middle of a game, the widget starts from the units you have alive at that moment, and
+  steps already reached show the time you enabled it.
+
 ## Limits
 
 - User widgets load only where the lobby allows them: a game that sets

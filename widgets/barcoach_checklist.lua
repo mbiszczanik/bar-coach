@@ -295,9 +295,82 @@ local function drawBanner(kind, text, y, size, alpha)
 	gl.Color(1, 1, 1, 1)
 end
 
+-- Build order panel: done steps green (red if late), the current step highlighted, later ones grey.
+local GREEN, RED, WHITE, GREY = { 0.45, 1, 0.45 }, { 1, 0.35, 0.3 }, { 1, 1, 1 }, { 0.65, 0.65, 0.65 }
+local HIDE_AFTER_DONE = 10
+
+local function panelText(text, x, y, size, c)
+	if font then
+		font:Begin()
+		font:SetTextColor(c[1], c[2], c[3], 1)
+		font:SetOutlineColor(0, 0, 0, 1)
+		font:Print(text, x, y, size, "vo")
+		font:End()
+	else
+		gl.Color(c[1], c[2], c[3], 1)
+		gl.Text(text, x, y, size, "vo")
+	end
+end
+
+local function clock(seconds)
+	return string.format("%d:%02d", math.floor(seconds / 60), math.floor(seconds % 60))
+end
+
+local function drawBuildPanel(now, size)
+	local steps = build.steps
+	if spectator or #steps == 0 then
+		return
+	end
+	local cur = build.current
+	if not cur then
+		build.allDoneAt = build.allDoneAt or now
+		if now > build.allDoneAt + HIDE_AFTER_DONE then
+			return
+		end
+	end
+	local first = math.max(1, (cur or #steps + 1) - 1)
+	local last = math.min(#steps, first + (config.showBuild or 4) - 1)
+	-- Fractions of the screen; buildPanel = { x, y } in the config moves the panel's top-left corner.
+	local pos = type(config.buildPanel) == "table" and config.buildPanel or {}
+	local x, y = vsx * (tonumber(pos[1]) or 0.78), vsy * (tonumber(pos[2]) or 0.9)
+	local rowH, width = size * 1.5, size * 17
+	gl.Color(0, 0, 0, 0.55)
+	gl.Rect(x, y - rowH * (last - first + 2), x + width, y)
+	panelText(string.upper(activeList or "") .. " - opening   " .. clock(now), x + size * 0.4, y - rowH * 0.5, size, WHITE)
+	for i = first, last do
+		local step = steps[i]
+		local def = UnitDefs[step.defID] or {}
+		local have = math.min(counts[step.defID] or 0, step.count)
+		local rowY = y - rowH * (i - first + 1.5)
+		local color, diff = GREY, ""
+		if step.doneAt then
+			color = step.doneAt <= step.by and GREEN or RED
+			diff = string.format("%+d s", math.floor(step.doneAt - step.by + 0.5))
+		elseif i == cur then
+			color = WHITE
+			gl.Color(1, 1, 1, 0.12)
+			gl.Rect(x, rowY - rowH / 2, x + width, rowY + rowH / 2)
+			gl.Color(0.45, 1, 0.45, 0.6)
+			gl.Rect(x, rowY - rowH / 2, x + width * have / step.count, rowY - rowH / 2 + size * 0.15)
+			if now > step.by then
+				color, diff = RED, string.format("%+d s", math.floor(now - step.by + 0.5))
+			end
+		end
+		gl.Color(1, 1, 1, 1)
+		gl.Texture("#" .. step.defID)
+		gl.TexRect(x + size * 0.3, rowY - size * 0.6, x + size * 1.5, rowY + size * 0.6)
+		gl.Texture(false)
+		local amount = (i == cur) and (have .. "/" .. step.count) or tostring(step.count)
+		panelText((def.translatedHumanName or def.name or "?") .. "  " .. amount, x + size * 1.9, rowY, size, color)
+		panelText(clock(step.by) .. "  " .. diff, x + size * 12, rowY, size, color)
+	end
+	gl.Color(1, 1, 1, 1)
+end
+
 function widget:DrawScreen()
 	local now = spGetGameSeconds()
 	local size = math.floor(vsy / 40)
+	drawBuildPanel(now, size * 0.7)
 	for kind, b in pairs(banners) do
 		if b.text and now < b.untilS then
 			local alpha = math.min(1, (b.untilS - now) / FADE_SECONDS)

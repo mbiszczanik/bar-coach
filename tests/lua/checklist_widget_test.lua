@@ -268,6 +268,50 @@ reset({ config = buildCfg, spectator = true })
 built(9)
 at(36)
 check("spectator gets no build sounds", #sounds == 0)
+-- Panel: icons, names, progress and differences, hidden when finished or spectating.
+local texts, textures
+local function draw()
+	texts, textures = {}, {}
+	gl = {
+		Color = function() end, Rect = function() end,
+		GetTextWidth = function() return 1 end,
+		Text = function(t) texts[#texts + 1] = t end,
+		Texture = function(t) if t then textures[#textures + 1] = t end end,
+		TexRect = function() end,
+	}
+	widget:DrawScreen()
+	return table.concat(texts, "\n")
+end
+reset({ config = buildCfg })
+built(9)
+state.frame = 10 * 30
+built(1)
+local out = draw()
+check("panel shows the current step's icon", textures[1] == "#1")
+check("panel shows the unit name", out:find("Metal Extractor", 1, true) ~= nil)
+check("panel shows progress of the current step", out:find("1/2", 1, true) ~= nil)
+built(1)
+out = draw()
+check("done step shows how early it was", out:find("-25 s", 1, true) ~= nil)
+check("next step's icon is drawn", textures[2] == "#2" or textures[1] == "#2")
+state.frame = 90 * 30
+out = draw()
+check("late current step shows its delay", out:find("+10 s", 1, true) ~= nil)
+built(2, 2)
+built(3)
+built(1, 2)
+state.frame = 200 * 30
+out = draw()
+check("finished build order still shows briefly", out:find("Metal Extractor", 1, true) ~= nil)
+state.frame = 211 * 30
+out = draw()
+check("finished build order hides after 10 s", out:find("Metal Extractor", 1, true) == nil and #textures == 0)
+
+reset({ config = buildCfg, spectator = true })
+built(9)
+check("spectator sees no panel", #textures == 0 and draw() == "" and #textures == 0)
+reset({ config = buildCfg })
+check("no panel before the faction is known", draw() == "" and #textures == 0)
 os.remove(buildCfg)
 
 if failures > 0 then

@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows
 - `tools/release.py` and `mise run release:suggest`/`release:bump`: suggest the next SemVer version from `CHANGELOG.md` and write it; pushing a `vX.Y.Z` tag publishes a GitHub release (`CONTRIBUTING.md`).
 - `widgets/barcoach_checklist.lua`: a display-only BAR user widget that shows your timed reminders from a config file and warns when energy storage is full (`docs/widget.md`).
 - Checklist widget: `spots` in the config picks the reminder list from the map and your start position; `/luaui barcoach where` prints the line to add.
+- Checklist widget: a `build` order per list and faction shows as a panel that ticks steps as you start units, with the time ahead or behind and one beep per late step; `buildorder <spot> --lua` drafts it (`docs/widget.md`).
 
 ### Changed
 
