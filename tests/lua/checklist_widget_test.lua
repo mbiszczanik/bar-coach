@@ -1,10 +1,17 @@
 -- Runs the checklist widget against a stubbed Spring API: luajit tests/lua/checklist_widget_test.lua <widget> <config>
 local widgetPath, configPath = arg[1], arg[2]
 
-local echoes, state = {}, {}
+local echoes, state, sounds = {}, {}, {}
 local function reset(opts)
-	echoes = {}
-	state = { frame = opts.frame or 0, start = opts.start, config = opts.config }
+	echoes, sounds = {}, {}
+	state = { frame = opts.frame or 0, start = opts.start, config = opts.config, counts = opts.counts }
+	UnitDefNames, UnitDefs = {}, {}
+	for id, d in pairs({ [1] = { "armmex", "Metal Extractor" }, [2] = { "armwin", "Wind Turbine" },
+		[3] = { "armlab", "Bot Lab" }, [9] = { "armcom", "Armada Commander" },
+		[11] = { "cormex", "Metal Extractor" }, [19] = { "corcom", "Cortex Commander" } }) do
+		UnitDefNames[d[1]] = { id = id }
+		UnitDefs[id] = { name = d[1], translatedHumanName = d[2] }
+	end
 	Game = { mapName = opts.map or "Example Map v1.0" }
 	Spring = {
 		Echo = function(s) echoes[#echoes + 1] = s end,
@@ -12,7 +19,9 @@ local function reset(opts)
 		GetGameFrame = function() return state.frame end,
 		GetTeamResources = function() return 0, 1000 end,
 		GetMyTeamID = function() return 0 end,
-		GetSpectatingState = function() return false end,
+		GetSpectatingState = function() return opts.spectator or false end,
+		GetTeamUnitsCounts = function() return state.counts or {} end,
+		PlaySoundFile = function(path) sounds[#sounds + 1] = path end,
 		GetTeamStartPosition = function()
 			if state.start then return state.start[1], 0, state.start[2] end
 		end,
@@ -137,6 +146,129 @@ check("manual switch still works", lastList() == "tech")
 reset({ config = configPath, start = nil })
 widget:TextCommand("barcoach where")
 check("where without start position", echoes[#echoes]:find("x = -1, z = -1", 1, true) ~= nil)
+
+-- Build order: counting, current step, one sound per late step, faction, bad entries.
+local buildCfg = os.tmpname()
+f = io.open(buildCfg, "w")
+f:write('return { position = "front", lists = {\n'
+	.. ' front = { build = { arm = {\n'
+	.. '  { unit = "armmex", count = 2, by = "0:35" }, { unit = "armwin", count = 2, by = "1:20" },\n'
+	.. '  { unit = "armlab", count = 1, by = "2:10" }, { unit = "armmex", count = 4, by = "3:00" } } } },\n'
+	.. ' tech = { build = { arm = { { unit = "armmex", count = 2, by = "5:00" } } } },\n'
+	.. ' typo = { build = { arm = { { unit = "armnope", count = 1, by = "1:00" }, { unit = "armmex", count = 0, by = "x" },\n'
+	.. '  { unit = "armmex", count = 1, by = "4:00" } } } } } }\n')
+f:close()
+local function at(seconds)
+	state.frame = seconds * 30 + 15
+	widget:GameFrame(state.frame)
+end
+local function built(defID, n, team)
+	for _ = 1, n or 1 do widget:UnitCreated(0, defID, team or 0) end
+end
+local function echoed(text)
+	for _, e in ipairs(echoes) do
+		if e:find(text, 1, true) then return true end
+	end
+end
+
+reset({ config = buildCfg })
+built(9)
+built(1, 2)
+at(36)
+check("two extractors finish step 1 before its time", #sounds == 0)
+reset({ config = buildCfg })
+built(9)
+built(1)
+built(1, 2, 1)
+at(36)
+check("late current step beeps once", #sounds == 1 and sounds[1] == "sounds/ui/beep4.wav")
+at(40)
+check("no second beep for the same step", #sounds == 1)
+
+-- One transfer fires UnitGiven (new team) and UnitTaken (old team): it must count once.
+reset({ config = buildCfg })
+built(9)
+built(1, 2)
+widget:UnitGiven(0, 2, 0, 1)
+if widget.UnitTaken then widget:UnitTaken(0, 2, 1, 0) end -- (unitID, defID, oldTeam, newTeam)
+at(81)
+check("a gift counts once, not twice", #sounds == 1)
+reset({ config = buildCfg })
+built(9)
+built(1, 2)
+widget:UnitGiven(0, 2, 0, 1)
+built(2)
+at(81)
+check("a gift counts toward the step", #sounds == 0)
+reset({ config = buildCfg })
+built(9)
+built(1, 2)
+widget:UnitGiven(0, 2, 1, 0)
+built(2)
+at(81)
+check("a unit I give away does not count", #sounds == 1)
+
+reset({ config = buildCfg })
+built(9)
+built(1, 2)
+built(3)
+at(81)
+check("out of order: step 2 stays current and beeps", #sounds == 1)
+state.frame = 90 * 30
+built(2, 2)
+at(181)
+check("step 3 done early, step 4 beeps at 3:00", #sounds == 2)
+reset({ config = buildCfg })
+built(9)
+built(1, 2)
+built(2, 2)
+built(3)
+built(1, 2)
+at(181)
+check("fourth extractor finishes the second extractor step", #sounds == 0)
+
+reset({ config = buildCfg })
+built(9)
+at(36)
+state.frame = 100 * 30
+built(1, 2)
+at(121)
+check("a step that becomes current late gets no sound", #sounds == 1)
+
+reset({ config = buildCfg })
+built(19)
+built(11, 2)
+at(36)
+check("other faction: no sounds", #sounds == 0)
+check("other faction is reported", echoed("no build order for cor"))
+
+reset({ config = buildCfg })
+built(9)
+widget:TextCommand("barcoach typo")
+check("unknown unit is reported", echoed("list typo, build entry 1: unknown unit armnope"))
+check("bad count and time are reported", echoed("list typo, build entry 2:"))
+at(241)
+check("valid entry after bad ones still tracked", #sounds == 1)
+
+reset({ config = buildCfg })
+built(9)
+built(1, 2)
+widget:TextCommand("barcoach tech")
+at(301)
+check("list switch keeps the counters", #sounds == 0)
+
+reset({ config = buildCfg, frame = 900, counts = { [9] = 1, [1] = 2 } })
+at(36)
+check("mid-game enable seeds counters from living units", #sounds == 0)
+reset({ config = buildCfg, frame = 900, counts = { [9] = 1 } })
+at(36)
+check("mid-game seed tracks remaining steps", #sounds == 1)
+
+reset({ config = buildCfg, spectator = true })
+built(9)
+at(36)
+check("spectator gets no build sounds", #sounds == 0)
+os.remove(buildCfg)
 
 if failures > 0 then
 	os.exit(1)

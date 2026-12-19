@@ -26,6 +26,7 @@ local spGetTeamResources = Spring.GetTeamResources
 local spGetMyTeamID = Spring.GetMyTeamID
 local spGetSpectatingState = Spring.GetSpectatingState
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
+local BEEP = "sounds/ui/beep4.wav"
 
 local config, checks, shown = nil, {}, {}
 -- Reminder and energy warning keep separate lines, so one never hides the other.
@@ -34,12 +35,81 @@ local fullCount = 0
 local spectator = false
 local vsx, vsy = 0, 0
 local font
+-- Build order: units started per unit def (never decreases), the player's faction, the active list's steps.
+local counts, faction, activeList = {}, nil, nil
+local build = { steps = {} }
 
 local function parseTime(text)
 	local m, s = string.match(text or "", "^(%d+):(%d%d)$")
 	if m then
 		return tonumber(m) * 60 + tonumber(s)
 	end
+end
+
+-- Marks reached steps done and moves to the first unfinished one.
+local function advance()
+	local now = spGetGameSeconds()
+	local cur
+	for i, step in ipairs(build.steps) do
+		if not step.doneAt and (counts[step.defID] or 0) >= step.count then
+			step.doneAt = now
+		end
+		if not cur and not step.doneAt then
+			cur = i
+		end
+	end
+	if cur and cur ~= build.current and now >= build.steps[cur].by then
+		build.steps[cur].beeped = true -- already late when it became current: no sound, so misses never chain
+	end
+	build.current = cur
+end
+
+local function buildEntryError(e)
+	if type(e) ~= "table" then
+		return "not a table"
+	elseif type(e.unit) ~= "string" or not UnitDefNames[e.unit] then
+		return "unknown unit " .. tostring(e.unit)
+	elseif type(e.count) ~= "number" or e.count < 1 or e.count % 1 ~= 0 then
+		return "count must be a whole number of at least 1"
+	elseif not parseTime(e.by) then
+		return "by must be m:ss"
+	end
+end
+
+-- Resolves the active list's build order for the player's faction; waits until the faction is known.
+local function selectBuild()
+	build = { steps = {} }
+	local list = activeList and config.lists[activeList]
+	if type(list) ~= "table" or type(list.build) ~= "table" or not faction then
+		return
+	end
+	local entries = list.build[faction]
+	if type(entries) ~= "table" then
+		Spring.Echo("bar-coach checklist: no build order for " .. faction .. " in list " .. activeList)
+		return
+	end
+	for i, e in ipairs(entries) do
+		local err = buildEntryError(e)
+		if err then
+			Spring.Echo("bar-coach checklist: list " .. activeList .. ", build entry " .. i .. ": " .. err)
+		else
+			build.steps[#build.steps + 1] = { defID = UnitDefNames[e.unit].id, count = e.count, by = parseTime(e.by) }
+		end
+	end
+	advance()
+end
+
+local function countUnit(defID, n)
+	counts[defID] = (counts[defID] or 0) + (n or 1)
+	if not faction then
+		local prefix = UnitDefs[defID] and string.match(UnitDefs[defID].name or "", "^(%a%a%a)")
+		if prefix == "arm" or prefix == "cor" or prefix == "leg" then
+			faction = prefix
+			selectBuild()
+			return
+		end
+	end
+	advance()
 end
 
 local function selectList(name)
@@ -57,6 +127,8 @@ local function selectList(name)
 		end
 	end
 	Spring.Echo("bar-coach checklist: list " .. name .. ", " .. #checks .. " reminders")
+	activeList = name
+	selectBuild()
 end
 
 local function show(kind, text, seconds)
@@ -114,6 +186,14 @@ function widget:Initialize()
 	local ok, loaded = pcall(VFS.Include, CONFIG_PATH, {})
 	if ok and type(loaded) == "table" then
 		config = loaded
+		if Spring.GetGameFrame() > 0 and not spectator then
+			-- Enabled mid-game: start from the units alive now (a lost unit is not counted).
+			for defID, n in pairs(Spring.GetTeamUnitsCounts(spGetMyTeamID()) or {}) do
+				if type(defID) == "number" and type(n) == "number" then
+					countUnit(defID, n)
+				end
+			end
+		end
 		selectList(config.position)
 		if Spring.GetGameFrame() > 0 then
 			selectSpotList() -- widget enabled mid-game
@@ -141,6 +221,19 @@ function widget:TextCommand(command)
 	end
 end
 
+function widget:UnitCreated(unitID, unitDefID, unitTeam)
+	if not spectator and unitTeam == spGetMyTeamID() then
+		countUnit(unitDefID)
+	end
+end
+
+-- Only UnitGiven: UnitTaken reports the same transfer from the old team's side.
+function widget:UnitGiven(unitID, unitDefID, newTeam)
+	if not spectator and newTeam == spGetMyTeamID() then
+		countUnit(unitDefID)
+	end
+end
+
 function widget:GameFrame(frame)
 	if spectator or frame % 30 ~= 15 then
 		return
@@ -154,6 +247,11 @@ function widget:GameFrame(frame)
 				show("reminder", check.text, showSeconds)
 			end
 		end
+	end
+	local step = build.current and build.steps[build.current]
+	if step and not step.beeped and now >= step.by then
+		step.beeped = true
+		Spring.PlaySoundFile(BEEP, 1, "ui")
 	end
 	if config.energyWarning == false then
 		return
