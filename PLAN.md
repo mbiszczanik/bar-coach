@@ -128,3 +128,16 @@ and extend `test_buildorder_not_enough_data_and_map_resolution` with one `--lua`
 - [ ] Second-model review (`second-model-review` skill) of the branch; fix findings.
 - [ ] Ask the maintainer to run one skirmish against AI with a pasted `--lua` draft: confirm the panel does not cover the build menu, steps tick, one beep per late step, and whether `GetTeamUnitsCounts` counts units under construction (enable the widget mid-game right after starting a building). Record the result as a `Live-verified:` line in the PR.
 - [ ] Delete `PLAN.md`, push, open the PR to `main` with `Closes #8`; CI's luajit test must pass.
+
+## Status (end of first session)
+
+- Tasks 1-3 done (commits 0a63424..5bc0969); `mise run check` exit 0, 609 passed with luajit on PATH
+  (luajit lives at `%LOCALAPPDATA%\Programs\LuaJIT\bin`, not on PATH: prepend it per command).
+- Second-model branch review: 1 round, 5 medium findings, 4 fixed with failing tests first, 1 rejected
+  (no beep when a step finishes within the one-second check after its deadline). Rulings are in the
+  ledger `.superpowers/sdd/PLAN/progress.md` (ignored).
+- Open: Task 4 in-game check. Option under discussion: a headless run with `spring-headless.exe`
+  (present in the BAR engine folders) to verify the engine side (callin arguments, faction from the
+  commander, `GetTeamUnitsCounts` and units under construction) before the maintainer's skirmish,
+  which still checks the panel's look, position and sound.
+- Then: delete this file, push, PR to main with `Closes #8` (maintainer's yes needed).
