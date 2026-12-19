@@ -17,6 +17,14 @@ run = "python -m pytest -q"
 description = "Offline lane CI runs: privacy scan, CLI start, pytest"
 depends = ["check:privacy", "check:version", "check:tests"]
 
+[tasks."release:suggest"]
+description = "What is unreleased in CHANGELOG.md and which SemVer version it calls for"
+run = "python tools/release.py suggest"
+
+[tasks."release:bump"]
+description = "Write the suggested (or given) version and date the Unreleased section"
+run = "python tools/release.py bump"
+
 [tasks."check:fast"]
 description = "Privacy scan and CLI start only, seconds, no credentials, no network"
 depends = ["check:privacy", "check:version"]
