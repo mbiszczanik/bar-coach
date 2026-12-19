@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 WIDGETS = Path(__file__).resolve().parents[1] / "widgets"
 
@@ -55,3 +59,13 @@ def test_spots_pick_existing_lists_at_game_start() -> None:
     assert spot_lists
     for name in spot_lists:
         assert f"\n\t\t{name} = {{" in cfg, f"spot list {name} is not defined"
+
+
+@pytest.mark.skipif(not shutil.which("luajit"), reason="luajit not installed")
+def test_widget_runs_against_stubbed_game() -> None:
+    # Runs the widget code itself: spot choice, fallbacks, "where" and the manual switch.
+    script = Path(__file__).parent / "lua" / "checklist_widget_test.lua"
+    r = subprocess.run(["luajit", str(script), str(WIDGETS / "barcoach_checklist.lua"),
+                        str(WIDGETS / "barcoach_checklist.config.example.lua")],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
