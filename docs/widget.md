@@ -21,8 +21,17 @@ data folder, not in this repository.
 
 ## Use
 
-- `position` names the list used at game start. Type `/luaui barcoach tech` in the
-  chat to switch to the `tech` list during a game.
+- `spots` picks the list from where you start. For each map, list the start positions
+  you play with the list each one uses; when the game starts, the widget takes the
+  position nearest to yours. To get a line for the config, stand on your start position
+  in a game and type `/luaui barcoach where`; the console prints the map name and your
+  coordinates. The map name must match exactly, version included, so a new map version
+  needs a new entry; when nothing matches, the console says so and the list stays.
+- Record each position on both sides of the map. Maps are mirrored, so with only the
+  north side recorded, a game in the south picks the nearest northern position, which
+  is usually the wrong one.
+- `position` names the list used when the map has no `spots` entry. Type
+  `/luaui barcoach tech` in the chat to switch to the `tech` list during a game.
 - A reminder appears at its time and stays `showSeconds` seconds. Set
   `energyWarning = false` to turn the energy warning off.
 - The widget does not run for spectators.

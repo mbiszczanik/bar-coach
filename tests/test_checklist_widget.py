@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 WIDGETS = Path(__file__).resolve().parents[1] / "widgets"
 
@@ -44,3 +48,21 @@ def test_reminders_due_together_are_joined() -> None:
     lua = (WIDGETS / "barcoach_checklist.lua").read_text(encoding="utf-8")
     # Two reminders at the same time used to replace each other; the later one now appends.
     assert re.search(r'if kind == "reminder" and b\.text and now < b\.untilS then\n\t\ttext = b\.text \.\. ', lua)
+
+
+def test_example_spots_name_existing_lists() -> None:
+    cfg = (WIDGETS / "barcoach_checklist.config.example.lua").read_text(encoding="utf-8")
+    spot_lists = re.findall(r'\{ x = \d+, z = \d+, list = "(\w+)" \}', cfg)
+    assert spot_lists
+    for name in spot_lists:
+        assert f"\n\t\t{name} = {{" in cfg, f"spot list {name} is not defined"
+
+
+@pytest.mark.skipif(not shutil.which("luajit"), reason="luajit not installed")
+def test_widget_runs_against_stubbed_game() -> None:
+    # Runs the widget code itself: spot choice, fallbacks, "where" and the manual switch.
+    script = Path(__file__).parent / "lua" / "checklist_widget_test.lua"
+    r = subprocess.run(["luajit", str(script), str(WIDGETS / "barcoach_checklist.lua"),
+                        str(WIDGETS / "barcoach_checklist.config.example.lua")],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr

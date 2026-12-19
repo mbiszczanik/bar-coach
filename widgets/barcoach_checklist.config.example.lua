@@ -2,7 +2,16 @@
 -- Data only: the widget loads it with an empty environment, so no function calls.
 -- The numbers below are invented examples; use your own from the cheat cards.
 return {
-	position = "front", -- list used at game start; "/luaui barcoach <name>" switches
+	position = "front", -- list used when no spot below matches; "/luaui barcoach <name>" switches
+	-- Per map (exact name, version included): the spot nearest your start position picks
+	-- its list. "/luaui barcoach where" in a game prints the line for where you stand.
+	-- Maps are mirrored: record each position on both sides, or the other side picks a wrong list.
+	spots = {
+		["Example Map v1.0"] = {
+			{ x = 1200, z = 3400, list = "front" },
+			{ x = 600, z = 5200, list = "tech" },
+		},
+	},
 	showSeconds = 12, -- how long a reminder stays on screen
 	energyWarning = true, -- warn when energy storage is full
 	lists = {

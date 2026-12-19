@@ -25,6 +25,7 @@ local spGetGameSeconds = Spring.GetGameSeconds
 local spGetTeamResources = Spring.GetTeamResources
 local spGetMyTeamID = Spring.GetMyTeamID
 local spGetSpectatingState = Spring.GetSpectatingState
+local spGetTeamStartPosition = Spring.GetTeamStartPosition
 
 local config, checks, shown = nil, {}, {}
 -- Reminder and energy warning keep separate lines, so one never hides the other.
@@ -42,12 +43,13 @@ local function parseTime(text)
 end
 
 local function selectList(name)
-	checks, shown = {}, {}
 	local list = config and config.lists and config.lists[name]
 	if type(list) ~= "table" then
+		-- Checked before clearing, so a mistyped name keeps the reminders already running.
 		Spring.Echo("bar-coach checklist: no list named " .. tostring(name))
 		return
 	end
+	checks, shown = {}, {}
 	for _, item in ipairs(list) do
 		local at = parseTime(item.at)
 		if at and item.text then
@@ -66,6 +68,41 @@ local function show(kind, text, seconds)
 	b.text, b.untilS = text, now + seconds
 end
 
+local function startPosition()
+	local x, _, z = spGetTeamStartPosition(spGetMyTeamID())
+	return x, z
+end
+
+-- Picks the list of the configured spot nearest to this game's start position.
+local function selectSpotList()
+	if type(config.spots) ~= "table" then
+		return
+	end
+	local spots = config.spots[Game.mapName]
+	local x, z = startPosition()
+	local best, bestD
+	if type(spots) == "table" and x and x >= 0 then
+		for _, spot in ipairs(spots) do
+			if type(spot) == "table" and spot.list and type(spot.x) == "number" and type(spot.z) == "number" then
+				local d = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
+				if not bestD or d < bestD then
+					best, bestD = spot.list, d
+				end
+			end
+		end
+	end
+	if best then
+		selectList(best)
+	else
+		-- Said out loud: a new map version or a malformed entry would otherwise fail silently.
+		Spring.Echo("bar-coach checklist: no spot for " .. Game.mapName .. ", keeping the current list")
+	end
+end
+
+function widget:GameStart()
+	selectSpotList()
+end
+
 function widget:ViewResize()
 	vsx, vsy = Spring.GetViewGeometry()
 	font = WG.fonts and WG.fonts.getFont()
@@ -78,6 +115,9 @@ function widget:Initialize()
 	if ok and type(loaded) == "table" then
 		config = loaded
 		selectList(config.position)
+		if Spring.GetGameFrame() > 0 then
+			selectSpotList() -- widget enabled mid-game
+		end
 	else
 		Spring.Echo("bar-coach checklist: no " .. CONFIG_PATH .. "; only the energy warning runs")
 		config = {}
@@ -86,7 +126,14 @@ function widget:Initialize()
 end
 
 -- "/luaui barcoach <list>" switches to another list, e.g. "/luaui barcoach tech".
+-- "/luaui barcoach where" prints a spots line for this map and start position.
 function widget:TextCommand(command)
+	if command == "barcoach where" then
+		local x, z = startPosition()
+		Spring.Echo(string.format('bar-coach checklist: ["%s"] = { { x = %d, z = %d, list = "?" } }',
+			Game.mapName, math.floor(x or -1), math.floor(z or -1)))
+		return true
+	end
 	local name = string.match(command, "^barcoach%s+(%S+)$")
 	if name then
 		selectList(name)
