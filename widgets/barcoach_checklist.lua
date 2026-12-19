@@ -74,22 +74,27 @@ end
 
 -- Picks the list of the configured spot nearest to this game's start position.
 local function selectSpotList()
-	local spots = config.spots and config.spots[Game.mapName]
-	local x, z = startPosition()
-	if type(spots) ~= "table" or not x or x < 0 then
+	if type(config.spots) ~= "table" then
 		return
 	end
+	local spots = config.spots[Game.mapName]
+	local x, z = startPosition()
 	local best, bestD
-	for _, spot in ipairs(spots) do
-		if spot.list and spot.x and spot.z then
-			local d = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
-			if not bestD or d < bestD then
-				best, bestD = spot.list, d
+	if type(spots) == "table" and x and x >= 0 then
+		for _, spot in ipairs(spots) do
+			if type(spot) == "table" and spot.list and spot.x and spot.z then
+				local d = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
+				if not bestD or d < bestD then
+					best, bestD = spot.list, d
+				end
 			end
 		end
 	end
 	if best then
 		selectList(best)
+	else
+		-- Said out loud: a new map version or a malformed entry would otherwise fail silently.
+		Spring.Echo("bar-coach checklist: no spot for " .. Game.mapName .. ", keeping the current list")
 	end
 end
 

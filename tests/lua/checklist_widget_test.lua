@@ -61,6 +61,19 @@ check("enabled mid-game picks spot", lastList() == "tech")
 reset({ config = configPath, start = { 700, 5000 }, map = "Other Map" })
 widget:GameStart()
 check("unknown map keeps position list", lastList() == "front")
+check("unknown map is reported", echoes[#echoes]:find("no spot for Other Map", 1, true) ~= nil)
+
+-- A spot written without its inner braces, and a spot without coordinates.
+local bad = os.tmpname()
+local f = io.open(bad, "w")
+f:write('return { position = "front", lists = { front = {}, tech = {} },\n'
+	.. ' spots = { ["Example Map v1.0"] = { x = 1, z = 2, list = "tech", 5, { list = "tech" } } } }\n')
+f:close()
+reset({ config = bad, start = { 1, 2 } })
+widget:GameStart()
+os.remove(bad)
+check("malformed spots do not fail", lastList() == "front")
+check("malformed spots are reported", echoes[#echoes]:find("no spot for", 1, true) ~= nil)
 
 reset({ config = configPath, start = nil })
 widget:GameStart()
@@ -69,6 +82,24 @@ check("no start position keeps position list", lastList() == "front")
 reset({ config = configPath, start = { -100, -100 } })
 widget:GameStart()
 check("unset start position keeps position list", lastList() == "front")
+
+-- Both sides recorded: a start on the south side picks the south spot.
+local mirrored = os.tmpname()
+f = io.open(mirrored, "w")
+f:write('return { position = "tech", lists = { front = {}, tech = {} },\n'
+	.. ' spots = { ["Example Map v1.0"] = {\n'
+	.. '  { x = 1000, z = 3000, list = "front" }, { x = 1000, z = 500, list = "tech" },\n'
+	.. '  { x = 7000, z = 5000, list = "front" }, { x = 7000, z = 7500, list = "tech" } } } }\n')
+f:close()
+reset({ config = mirrored, start = { 7100, 5100 } })
+widget:GameStart()
+os.remove(mirrored)
+check("mirrored side picks its own spot", lastList() == "front")
+
+reset({ config = nil, start = { 1, 2 } })
+local before = #echoes
+widget:GameStart()
+check("no spots configured stays quiet", #echoes == before)
 
 reset({ config = nil, start = { 700, 5000 } })
 widget:GameStart()

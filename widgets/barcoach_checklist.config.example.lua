@@ -5,6 +5,7 @@ return {
 	position = "front", -- list used when no spot below matches; "/luaui barcoach <name>" switches
 	-- Per map (exact name, version included): the spot nearest your start position picks
 	-- its list. "/luaui barcoach where" in a game prints the line for where you stand.
+	-- Maps are mirrored: record each position on both sides, or the other side picks a wrong list.
 	spots = {
 		["Example Map v1.0"] = {
 			{ x = 1200, z = 3400, list = "front" },
