@@ -33,7 +33,8 @@ Run `python tools/install_skills.py` once to link `skills/` into `.claude/skills
 `all`); it creates a directory junction on Windows and a symlink elsewhere, and refuses
 (exit 1) where a real folder is already in the way.
 
-Tests: `python -m pytest -q`.
+Tests: `python -m pytest -q`. The checklist widget test needs `luajit` on PATH and is
+skipped without it; CI installs it.
 
 ## CLI
 
