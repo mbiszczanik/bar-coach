@@ -75,6 +75,28 @@ os.remove(bad)
 check("malformed spots do not fail", lastList() == "front")
 check("malformed spots are reported", echoes[#echoes]:find("no spot for", 1, true) ~= nil)
 
+-- A non-numeric coordinate, and a nearest spot naming a list that does not exist.
+local typo = os.tmpname()
+f = io.open(typo, "w")
+f:write('return { position = "front", lists = { front = { { at = "1:00", text = "x" } } },\n'
+	.. ' spots = { ["Example Map v1.0"] = { { x = "abc", z = 2, list = "front" }, { x = 1, z = 2, list = "tehc" } } } }\n')
+f:close()
+reset({ config = typo, start = { 1, 2 } })
+local ok = pcall(widget.GameStart, widget)
+check("non-numeric coordinate does not fail", ok)
+check("unknown list is reported", echoes[#echoes]:find("no list named tehc", 1, true) ~= nil)
+state.frame = 60 * 30
+widget:GameFrame(state.frame + 15)
+local drawn
+gl = {
+	Color = function() end, Rect = function() end,
+	GetTextWidth = function() return 1 end,
+	Text = function(t) drawn = t end,
+}
+widget:DrawScreen()
+check("unknown list keeps running reminders", drawn == "1:00  x")
+os.remove(typo)
+
 reset({ config = configPath, start = nil })
 widget:GameStart()
 check("no start position keeps position list", lastList() == "front")

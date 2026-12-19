@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Checklist widget: a mistyped list name, typed or in `spots`, keeps the reminders already running instead of clearing them.
 - Skills and CLI messages name skills by name ("the sync skill") instead of a slash command, so agents that do not invoke skills with `/` read them the same way.
 
 ## [0.1.0] - 2026-11-28

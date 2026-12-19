@@ -43,12 +43,13 @@ local function parseTime(text)
 end
 
 local function selectList(name)
-	checks, shown = {}, {}
 	local list = config and config.lists and config.lists[name]
 	if type(list) ~= "table" then
+		-- Checked before clearing, so a mistyped name keeps the reminders already running.
 		Spring.Echo("bar-coach checklist: no list named " .. tostring(name))
 		return
 	end
+	checks, shown = {}, {}
 	for _, item in ipairs(list) do
 		local at = parseTime(item.at)
 		if at and item.text then
@@ -82,7 +83,7 @@ local function selectSpotList()
 	local best, bestD
 	if type(spots) == "table" and x and x >= 0 then
 		for _, spot in ipairs(spots) do
-			if type(spot) == "table" and spot.list and spot.x and spot.z then
+			if type(spot) == "table" and spot.list and type(spot.x) == "number" and type(spot.z) == "number" then
 				local d = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
 				if not bestD or d < bestD then
 					best, bestD = spot.list, d
