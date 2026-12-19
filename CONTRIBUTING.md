@@ -36,3 +36,19 @@ response. Do not paste player names, user ids or raw match data into issues or p
 - Add or update tests for changed behavior and note user-visible changes under
   `Unreleased` in `CHANGELOG.md`.
 - The rules for agents and contributors are in [AGENTS.md](AGENTS.md).
+
+## Releases
+
+Versions follow [Semantic Versioning](https://semver.org/); `CHANGELOG.md` is the source
+of the next version number.
+
+1. `mise run release:suggest` lists the `Unreleased` entries and suggests a version:
+   `Removed` or an entry marked `BREAKING` bumps the major version (the minor one while
+   the version is `0.x`), `Added`, `Changed` or `Deprecated` the minor one, anything else
+   the patch.
+2. On a branch, `mise run release:bump` (or `python tools/release.py bump X.Y.Z`) writes
+   the version to `pyproject.toml` and `barcoach/__init__.py` and dates the section.
+   Merge it through a pull request.
+3. Tag the merge commit and push the tag: `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
+   The `release` workflow checks the tag against `pyproject.toml` and `CHANGELOG.md` and
+   publishes a GitHub release with that section as its notes.
