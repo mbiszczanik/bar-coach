@@ -44,3 +44,14 @@ def test_reminders_due_together_are_joined() -> None:
     lua = (WIDGETS / "barcoach_checklist.lua").read_text(encoding="utf-8")
     # Two reminders at the same time used to replace each other; the later one now appends.
     assert re.search(r'if kind == "reminder" and b\.text and now < b\.untilS then\n\t\ttext = b\.text \.\. ', lua)
+
+
+def test_spots_pick_existing_lists_at_game_start() -> None:
+    lua = (WIDGETS / "barcoach_checklist.lua").read_text(encoding="utf-8")
+    cfg = (WIDGETS / "barcoach_checklist.config.example.lua").read_text(encoding="utf-8")
+    # Start positions are known only once the game starts, not at widget load.
+    assert "function widget:GameStart()\n\tselectSpotList()" in lua
+    spot_lists = re.findall(r'\{ x = \d+, z = \d+, list = "(\w+)" \}', cfg)
+    assert spot_lists
+    for name in spot_lists:
+        assert f"\n\t\t{name} = {{" in cfg, f"spot list {name} is not defined"
