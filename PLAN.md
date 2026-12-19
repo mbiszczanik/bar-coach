@@ -140,4 +140,16 @@ and extend `test_buildorder_not_enough_data_and_map_resolution` with one `--lua`
   (present in the BAR engine folders) to verify the engine side (callin arguments, faction from the
   commander, `GetTeamUnitsCounts` and units under construction) before the maintainer's skirmish,
   which still checks the panel's look, position and sound.
+- Headless probe, run 1 (engine 2026.09.03 Headless, `spring-headless.exe --write-dir <scratch>` with
+  `SPRING_DATADIR` set to the BAR data folder, two BARb bots on Supreme Isthmus v2.1, a probe copy of the
+  widget with its team fixed to 0 and the spectator guard off, 5 game minutes, exit 0):
+  - Held: `UnitCreated(unitID, unitDefID, unitTeam)` order; commanders are `armcom` and `corcom`
+    (start units created at second 0, before `GameStart`); the widget loads from the user folder and reads
+    its config; faction arm detected; a step counts when construction starts (one extractor: step done at
+    5.0 s, unit finished at 11.0 s); steps finish out of order; one beep at 180.5 s for a missed step.
+  - Not covered: `UnitGiven` (no transfer between bots), `legcom`, `GetTeamUnitsCounts` on units under
+    construction (the probe's log limit was used up by map critters).
+  - Blocker: the BAR data folder's `springsettings.cfg` was modified at engine start although the engine
+    listed it as a read-only config source. A second run needs the maintainer's yes; candidate fix:
+    `--config <scratch file>`.
 - Then: delete this file, push, PR to main with `Closes #8` (maintainer's yes needed).
