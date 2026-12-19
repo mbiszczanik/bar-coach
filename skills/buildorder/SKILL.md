@@ -98,3 +98,9 @@ game shows them. Below, "the user" is the player being coached.
    the practice build order. Write every `<` inside a string as `\u003c`, so
    card text cannot close the data block. Never edit the template itself for
    one player.
+
+8. The user may ask for the build order in the in-game checklist panel. Run
+   `python -m barcoach buildorder <spot> --lua` (same options as above) and
+   give them its output to paste into their BAR config
+   (`LuaUI/Config/barcoach_checklist.lua`) under `lists.<spot>.build`, then to
+   edit it to their own plan. Never write into their BAR data folder yourself.

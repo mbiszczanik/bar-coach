@@ -353,5 +353,21 @@ def render_text(bo: BuildOrder) -> str:
     return "\n".join(lines)
 
 
+def render_lua(bo: BuildOrder, *, today: str) -> str:
+    """A draft `build` block for the checklist widget config: consensus rows, neighbours of one unit merged."""
+    steps: list[ItemRow] = []
+    for r in bo.consensus:
+        if steps and steps[-1].definition == r.definition:
+            steps[-1] = r
+        else:
+            steps.append(r)
+    lines = [f"-- buildorder {bo.spot} on {bo.map_name}, {bo.faction}, {bo.reference_n} reference games, {today}",
+             f"-- paste into lists.{bo.spot}.build",
+             f"{bo.faction} = {{"]
+    lines += [f'\t{{ unit = "{r.definition}", count = {r.k}, by = "{_clock(r.ref_median_s)}" }},' for r in steps]
+    lines.append("},")
+    return "\n".join(lines)
+
+
 def to_json(bo: BuildOrder) -> str:
     return json.dumps(asdict(bo), indent=2)

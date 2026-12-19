@@ -1022,6 +1022,19 @@ def test_buildorder_json_and_text(capsys, monkeypatch, tmp_path, user_matches):
     assert f"Build order -- {user_matches[0]['map']} / geo, arm, until 2:30" in out and "  !" in out
 
 
+def test_buildorder_lua_draft_and_exclusive_with_json(capsys, monkeypatch, tmp_path, user_matches):
+    from tests.conftest import MY_USER_ID
+
+    monkeypatch.setenv("BARCOACH_USER_ID", str(MY_USER_ID))
+    _buildorder_root(tmp_path, user_matches)
+    assert cli.main(["buildorder", "geo", "--root", str(tmp_path), "--lua"]) == 0
+    out = capsys.readouterr().out
+    assert "-- paste into lists.geo.build" in out and '{ unit = "armmex", count = 1, by = "0:10" },' in out
+    with pytest.raises(SystemExit) as e:
+        cli.main(["buildorder", "geo", "--root", str(tmp_path), "--lua", "--json"])
+    assert e.value.code == 2
+
+
 def test_buildorder_not_enough_data_and_map_resolution(capsys, monkeypatch, tmp_path, user_matches):
     from barcoach.store import Store
     from tests.conftest import MY_USER_ID
@@ -1033,6 +1046,8 @@ def test_buildorder_not_enough_data_and_map_resolution(capsys, monkeypatch, tmp_
     assert "only 2 top-quartile arm teams" in capsys.readouterr().err
     assert cli.main(["buildorder", "front", "--root", str(tmp_path)]) == 6
     assert "no map with at least 10 of your matches on front" in capsys.readouterr().err
+    assert cli.main(["buildorder", "front", "--root", str(tmp_path), "--lua"]) == 6
+    assert capsys.readouterr().out == ""
 
     with Store(tmp_path / "data" / "barcoach.db") as store:
         for i in range(10):

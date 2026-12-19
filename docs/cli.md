@@ -98,7 +98,7 @@ exit 7 when a playbook is malformed or not UTF-8.
 ## buildorder
 
 `buildorder SPOT [--map NAME] [--until M[:SS]] [--need MILESTONE] [--faction F]
-[--last N] [--json]`: your opening on one position against the top skill quartile
+[--last N] [--json | --lua]`: your opening on one position against the top skill quartile
 there, read from the replays in `data/raw`.
 
 - `SPOT`: position label, case-insensitive.
@@ -109,6 +109,8 @@ there, read from the replays in `data/raw`.
 - `--faction arm|cor|leg`: default the faction you played most on the position.
 - `--last N`: your last N matches on the position (default 40).
 - `--json`: machine-readable output for the `buildorder` skill.
+- `--lua`: a draft `build` block for the checklist widget config (`docs/widget.md`): the
+  top quartile's consensus steps, neighbouring steps of one unit merged. Not with `--json`.
 
 A match that ended before the horizon leaves an item's share once it ended before the
 item's usual start (the median start among the teams that built it). The report states
