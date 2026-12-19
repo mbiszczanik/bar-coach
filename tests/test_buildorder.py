@@ -456,3 +456,15 @@ def test_render_lua_merges_neighbouring_rows_of_one_definition():
     i_mex3 = out.index('\t{ unit = "armmex", count = 3, by = "1:35" },')
     assert i_mex2 < i_win < i_mex3
     assert 'count = 1, by = "0:10"' not in out   # merged into the count-2 step
+
+
+def test_render_lua_keeps_replay_text_out_of_the_code():
+    # Map and unit names come from Gex; a newline or quote must not turn into Lua code.
+    rows = [ItemRow("X", 'armmex" }, os.exit(1), {"', 1, 1.0, 10.0, 1.0, 10.0, False),
+            ItemRow("Wind Turbine", "armwin", 1, 1.0, 60.0, 1.0, 100.0, True)]
+    bo = BuildOrder("Evil\nos.exit(1)\r--", "geo", "arm", 480, None, 30.0, 10, 20, 12, 0.1, 10,
+                    {}, {}, rows, [], [], [])
+    out = render_lua(bo, today="2026-12-19")
+    assert all(line.startswith(("--", "arm = {", "\t{ unit = ", "},")) for line in out.splitlines())
+    assert "os.exit" not in out.split("\n", 1)[1]
+    assert '{ unit = "armwin", count = 1, by = "1:00" },' in out

@@ -12,6 +12,7 @@ not prove that doing it wins games.
 from __future__ import annotations
 
 import json
+import re
 import statistics
 from collections import Counter
 from dataclasses import asdict, dataclass
@@ -357,11 +358,14 @@ def render_lua(bo: BuildOrder, *, today: str) -> str:
     """A draft `build` block for the checklist widget config: consensus rows, neighbours of one unit merged."""
     steps: list[ItemRow] = []
     for r in bo.consensus:
+        if not re.fullmatch(r"[a-z0-9_]+", r.definition):
+            continue   # replay text: anything else could close the Lua string
         if steps and steps[-1].definition == r.definition:
             steps[-1] = r
         else:
             steps.append(r)
-    lines = [f"-- buildorder {bo.spot} on {bo.map_name}, {bo.faction}, {bo.reference_n} reference games, {today}",
+    head = re.sub(r"[\r\n]+", " ", f"{bo.spot} on {bo.map_name}, {bo.faction}")
+    lines = [f"-- buildorder {head}, {bo.reference_n} reference games, {today}",
              f"-- paste into lists.{bo.spot}.build",
              f"{bo.faction} = {{"]
     lines += [f'\t{{ unit = "{r.definition}", count = {r.k}, by = "{_clock(r.ref_median_s)}" }},' for r in steps]
