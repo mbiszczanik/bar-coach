@@ -77,8 +77,9 @@ def cmd_bump(root: Path, version: str | None, today: str) -> int:
     log = root / "CHANGELOG.md"
     text = log.read_text(encoding="utf-8")
     old = current_version(root)
-    new = version or next_version(old, unreleased_entries(text), is_breaking(text))
-    if new is None:
+    counts = unreleased_entries(text)
+    new = version or next_version(old, counts, is_breaking(text))
+    if not counts or new is None:
         print("Nothing under Unreleased: nothing to release.", file=sys.stderr)
         return 1
     if not VERSION_RE.fullmatch(new) or as_tuple(new) <= as_tuple(old):
@@ -98,8 +99,8 @@ def cmd_bump(root: Path, version: str | None, today: str) -> int:
         edits[path] = src
     for path, src in edits.items():
         path.write_text(src, encoding="utf-8")
-    print(f"{old} -> {new}. Commit and merge, then tag the merge commit on main:\n"
-          f"  git fetch origin && git tag v{new} origin/main && git push origin v{new}")
+    print(f"{old} -> {new}. Commit and merge through a pull request, then tag the commit that merged it:\n"
+          f"  git fetch origin && git tag v{new} <merge commit of that PR> && git push origin v{new}")
     return 0
 
 

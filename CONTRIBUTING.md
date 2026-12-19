@@ -49,7 +49,9 @@ of the next version number.
 2. On a branch, `mise run release:bump` (or `python tools/release.py bump X.Y.Z`) writes
    the version to `pyproject.toml` and `barcoach/__init__.py` and dates the section.
    Merge it through a pull request.
-3. Tag the merge commit on `main` and push the tag: `git fetch origin`,
-   `git tag vX.Y.Z origin/main`, `git push origin vX.Y.Z`. The `release` workflow checks
-   that the tagged commit is on `main` and matches `pyproject.toml` and `CHANGELOG.md`,
-   then publishes a GitHub release with that section as its notes.
+3. Tag the commit that merged that pull request (not the tip of `main`, which may have
+   moved on) and push the tag: `git fetch origin`, `git tag vX.Y.Z <merge commit>`,
+   `git push origin vX.Y.Z`. `gh pr view <number> --json mergeCommit --jq .mergeCommit.oid`
+   prints the merge commit. The `release` workflow checks that the tagged commit is on
+   `main`, is the one that set the version in `pyproject.toml` and has a matching
+   `CHANGELOG.md` section, then publishes a GitHub release with that section as its notes.
