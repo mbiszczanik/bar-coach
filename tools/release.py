@@ -16,6 +16,11 @@ ROOT = Path(__file__).resolve().parent.parent
 UNRELEASED = "## [Unreleased]"
 MAJOR_SECTIONS = {"Removed"}
 MINOR_SECTIONS = {"Added", "Changed", "Deprecated"}
+VERSION_RE = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
+
+
+def as_tuple(version: str) -> tuple[int, ...]:
+    return tuple(map(int, version.split(".")))
 
 
 def current_version(root: Path) -> str:
@@ -34,7 +39,7 @@ def unreleased_entries(text: str) -> dict[str, int]:
     for line in (section(text, UNRELEASED) or "").splitlines():
         if line.startswith("### "):
             kind = line[4:].strip()
-        elif line.startswith("- "):
+        elif line.startswith(("- ", "* ", "+ ")):
             counts[kind] = counts.get(kind, 0) + 1
     return counts
 
@@ -76,22 +81,33 @@ def cmd_bump(root: Path, version: str | None, today: str) -> int:
     if new is None:
         print("Nothing under Unreleased: nothing to release.", file=sys.stderr)
         return 1
-    if not re.fullmatch(r"\d+\.\d+\.\d+", new):
-        print(f"Not a X.Y.Z version: {new}", file=sys.stderr)
+    if not VERSION_RE.fullmatch(new) or as_tuple(new) <= as_tuple(old):
+        print(f"Not a X.Y.Z version above {old}: {new}", file=sys.stderr)
         return 2
-    if f"## [{new}]" in text:
-        print(f"CHANGELOG.md already has a section for {new}.", file=sys.stderr)
+    if f"## [{new}]" in text or text.count(UNRELEASED) != 1:
+        print(f"CHANGELOG.md needs one {UNRELEASED} heading and no section for {new}.", file=sys.stderr)
         return 1
-    log.write_text(text.replace(UNRELEASED, f"{UNRELEASED}\n\n## [{new}] - {today}", 1), encoding="utf-8")
+    # Prepare every edit first so a version line that does not match leaves all files untouched.
+    edits = {log: text.replace(UNRELEASED, f"{UNRELEASED}\n\n## [{new}] - {today}", 1)}
     for path, key in ((root / "pyproject.toml", "version"), (root / "barcoach" / "__init__.py", "__version__")):
-        src = path.read_text(encoding="utf-8")
-        path.write_text(re.sub(rf'^{key} = "[^"]+"', f'{key} = "{new}"', src, count=1, flags=re.M), encoding="utf-8")
-    print(f"{old} -> {new}. Commit, merge, then tag the merge commit: git tag v{new} && git push origin v{new}")
+        src, n = re.subn(rf'^{key} = "{re.escape(old)}"', f'{key} = "{new}"', path.read_text(encoding="utf-8"),
+                         count=1, flags=re.M)
+        if n != 1:
+            print(f'{path.name}: no line {key} = "{old}"; nothing written.', file=sys.stderr)
+            return 1
+        edits[path] = src
+    for path, src in edits.items():
+        path.write_text(src, encoding="utf-8")
+    print(f"{old} -> {new}. Commit and merge, then tag the merge commit on main:\n"
+          f"  git fetch origin && git tag v{new} origin/main && git push origin v{new}")
     return 0
 
 
 def cmd_notes(root: Path, version: str) -> int:
     version = version.removeprefix("v")
+    if not VERSION_RE.fullmatch(version):
+        print(f"Not a vX.Y.Z tag: v{version}", file=sys.stderr)
+        return 2
     if version != (have := current_version(root)):
         print(f"Tag {version} does not match pyproject.toml version {have}.", file=sys.stderr)
         return 1

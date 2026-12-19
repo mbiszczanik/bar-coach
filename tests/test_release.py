@@ -72,8 +72,25 @@ def test_bump_writes_version_and_dates_section(tmp_path):
     assert main(["--root", str(root), "notes", "v0.2.0"]) == 0
 
 
-def test_bump_refuses_existing_version(tmp_path):
-    assert main(["--root", str(make_repo(tmp_path)), "bump", "0.1.0"]) == 1
+def test_unreleased_entries_accepts_other_bullet_markers():
+    assert unreleased_entries("## [Unreleased]\n\n### Fixed\n\n* One.\n+ Two.\n") == {"Fixed": 2}
+
+
+@pytest.mark.parametrize("version", ["0.1.0", "0.0.9", "0.02.0", "1.0"])
+def test_bump_refuses_bad_or_lower_version(tmp_path, version):
+    root = make_repo(tmp_path)
+    before = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert main(["--root", str(root), "bump", version]) == 2
+    assert (root / "CHANGELOG.md").read_text(encoding="utf-8") == before
+
+
+def test_bump_writes_nothing_when_a_version_line_does_not_match(tmp_path):
+    root = make_repo(tmp_path)
+    (root / "pyproject.toml").write_text("[project]\nname = 'x'\nversion = '0.1.0'\n", encoding="utf-8")
+    before = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert main(["--root", str(root), "bump"]) == 1
+    assert (root / "CHANGELOG.md").read_text(encoding="utf-8") == before
+    assert '"0.1.0"' in (root / "barcoach" / "__init__.py").read_text(encoding="utf-8")
 
 
 def test_notes_rejects_tag_that_does_not_match(tmp_path, capsys):
