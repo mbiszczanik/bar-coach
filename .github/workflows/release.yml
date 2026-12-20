@@ -22,7 +22,8 @@ jobs:
         run: git show "$GITHUB_SHA" -- pyproject.toml | grep -qxF "+version = \"${GITHUB_REF_NAME#v}\""
       # Fails when the tag does not match pyproject.toml or CHANGELOG.md has no section for it.
       - run: python3 tools/release.py notes "$GITHUB_REF_NAME" > notes.md
-      - run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+      - id: publish
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Report
@@ -34,8 +35,9 @@ jobs:
             echo "Commit \`${GITHUB_SHA::7}\` on main. [Release page]($url)"; echo
             cat notes.md; } >> "$GITHUB_STEP_SUMMARY"
       - name: Report failure
-        if: failure()
+        # Only when publishing did not happen: a failed summary write after a release is not a failed release.
+        if: failure() && steps.publish.outcome != 'success'
         run: |
-          echo "::error title=$GITHUB_REF_NAME not released::See the failed step above. A tag name used by a deleted immutable release can never be used again: release the next patch version instead."
+          echo "::error title=$GITHUB_REF_NAME not released::See the failed step above."
           { echo "## $GITHUB_REF_NAME not released"; echo
             echo "See the failed step. Steps and checks: \`CONTRIBUTING.md\`, section Releases."; } >> "$GITHUB_STEP_SUMMARY"
