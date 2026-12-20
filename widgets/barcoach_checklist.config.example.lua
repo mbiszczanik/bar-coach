@@ -14,11 +14,22 @@ return {
 	},
 	showSeconds = 12, -- how long a reminder stays on screen
 	energyWarning = true, -- warn when energy storage is full
+	showBuild = 4, -- build order steps shown at once
+	-- buildPanel = { 0.78, 0.9 }, -- top-left corner of the build order panel, as screen fractions
 	lists = {
 		front = {
 			{ at = "5:00", text = "Keep 400 metal banked; at most 4 constructors" },
 			{ at = "9:00", text = "T2 constructor arrives: start a T2 extractor" },
 			{ at = "12:00", text = "Energy bar not full; metal income near 30/s" },
+			-- Optional build order per faction: a step is done once you have started `count` of
+			-- `unit` since game start. "python -m barcoach buildorder <spot> --lua" drafts one.
+			build = {
+				arm = {
+					{ unit = "armmex", count = 2, by = "0:40" },
+					{ unit = "armwin", count = 3, by = "1:30" },
+					{ unit = "armlab", count = 1, by = "2:20" },
+				},
+			},
 		},
 		tech = {
 			{ at = "4:00", text = "One energy converter per 6 wind turbines" },

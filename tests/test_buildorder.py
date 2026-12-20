@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from barcoach.buildorder import ItemRow, Summary, UnitCounts, build_sequence, summarize, team_faction
+from barcoach.buildorder import (BuildOrder, ItemRow, Summary, UnitCounts, build_sequence, render_lua, summarize,
+                                 team_faction)
 from barcoach.events import MatchEvents
 
 DEFS = {   # definition name -> (display name, isCommander)
@@ -437,3 +438,43 @@ def _first_match():
     from pathlib import Path
 
     return json.loads((Path(__file__).parent / "fixtures" / "user_matches.json").read_text())[0]
+
+
+def test_render_lua_merges_neighbouring_rows_of_one_definition():
+    rows = [ItemRow("Metal Extractor", "armmex", 1, 1.0, 10.0, 1.0, 10.0, False),
+            ItemRow("Metal Extractor", "armmex", 2, 1.0, 35.0, 1.0, 40.0, False),
+            ItemRow("Wind Turbine", "armwin", 1, 1.0, 60.0, 1.0, 100.0, True),
+            ItemRow("Metal Extractor", "armmex", 3, 0.9, 95.0, 0.5, 120.0, True)]
+    bo = BuildOrder("Example Map v1.0", "geo", "arm", 480, None, 30.0, 10, 20, 12, 0.1, 10,
+                    {}, {}, rows, [], [], [])
+    out = render_lua(bo, today="2026-12-19")
+    assert out.splitlines()[0] == "-- buildorder geo on Example Map v1.0, arm, 20 reference games, 2026-12-19"
+    assert "-- paste into lists.geo.build" in out
+    assert "\narm = {\n" in out and out.rstrip().endswith("},")
+    i_mex2 = out.index('\t{ unit = "armmex", count = 2, by = "0:35" },')
+    i_win = out.index('\t{ unit = "armwin", count = 1, by = "1:00" },')
+    i_mex3 = out.index('\t{ unit = "armmex", count = 3, by = "1:35" },')
+    assert i_mex2 < i_win < i_mex3
+    assert 'count = 1, by = "0:10"' not in out   # merged into the count-2 step
+
+
+def test_render_lua_keeps_replay_text_out_of_the_code():
+    # Map and unit names come from Gex; a newline or quote must not turn into Lua code.
+    rows = [ItemRow("X", 'armmex" }, os.exit(1), {"', 1, 1.0, 10.0, 1.0, 10.0, False),
+            ItemRow("Wind Turbine", "armwin", 1, 1.0, 60.0, 1.0, 100.0, True)]
+    bo = BuildOrder("Evil\nos.exit(1)\r--", "geo", "arm", 480, None, 30.0, 10, 20, 12, 0.1, 10,
+                    {}, {}, rows, [], [], [])
+    out = render_lua(bo, today="2026-12-19")
+    assert all(line.startswith(("--", "arm = {", "\t{ unit = ", "},")) for line in out.splitlines())
+    assert "os.exit" not in out.split("\n", 1)[1]
+    assert '{ unit = "armwin", count = 1, by = "1:00" },' in out
+
+
+def test_render_lua_keeps_the_highest_count_of_a_run():
+    # Each k has its own sample, so a higher k can have the earlier median.
+    rows = [ItemRow("Metal Extractor", "armmex", 2, 1.0, 62.5, 1.0, 70.0, False),
+            ItemRow("Metal Extractor", "armmex", 1, 1.0, 100.0, 1.0, 100.0, False)]
+    bo = BuildOrder("Example Map v1.0", "geo", "arm", 480, None, 30.0, 10, 20, 12, 0.1, 10,
+                    {}, {}, rows, [], [], [])
+    out = render_lua(bo, today="2026-12-19")
+    assert '\t{ unit = "armmex", count = 2, by = "1:03" },' in out and "count = 1" not in out

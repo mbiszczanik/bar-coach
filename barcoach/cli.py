@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
 import httpx
@@ -24,6 +25,7 @@ from barcoach import __version__
 from barcoach.benchmark import MatchBenchmark, benchmark_match, top_findings
 from barcoach.buildorder import DEFAULT_LAST as BUILDORDER_LAST
 from barcoach.buildorder import DEFAULT_UNTIL_S, FACTIONS, MAX_UNTIL_S, MIN_MINE, NotEnoughData, run_buildorder
+from barcoach.buildorder import render_lua as buildorder_lua
 from barcoach.buildorder import render_text as buildorder_text
 from barcoach.buildorder import to_json as buildorder_json
 from barcoach.compute import METRICS_VERSION, _now_iso, compute_all
@@ -537,7 +539,10 @@ def cmd_buildorder(args: argparse.Namespace) -> int:
         except NotEnoughData as e:
             print(str(e), file=sys.stderr)
             return 6
-    print(buildorder_json(bo) if args.json else buildorder_text(bo))
+    if args.lua:
+        print(buildorder_lua(bo, today=date.today().isoformat()))
+    else:
+        print(buildorder_json(bo) if args.json else buildorder_text(bo))
     return 0
 
 
@@ -613,7 +618,9 @@ def build_parser() -> argparse.ArgumentParser:
     bd.add_argument("--faction", choices=FACTIONS, help="default: the faction you played most on this position")
     bd.add_argument("--last", type=_positive, default=BUILDORDER_LAST,
                     help=f"your last N matches on the position (default {BUILDORDER_LAST})")
-    bd.add_argument("--json", action="store_true", help="machine-readable output for the buildorder skill")
+    out = bd.add_mutually_exclusive_group()
+    out.add_argument("--json", action="store_true", help="machine-readable output for the buildorder skill")
+    out.add_argument("--lua", action="store_true", help="a draft build block for the checklist widget config")
     bd.set_defaults(func=cmd_buildorder)
     return p
 

@@ -26,6 +26,7 @@ local spGetTeamResources = Spring.GetTeamResources
 local spGetMyTeamID = Spring.GetMyTeamID
 local spGetSpectatingState = Spring.GetSpectatingState
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
+local BEEP = "sounds/ui/beep4.wav"
 
 local config, checks, shown = nil, {}, {}
 -- Reminder and energy warning keep separate lines, so one never hides the other.
@@ -34,12 +35,85 @@ local fullCount = 0
 local spectator = false
 local vsx, vsy = 0, 0
 local font
+-- Build order: units started per unit def (never decreases), the player's faction, the active list's steps.
+local counts, faction, activeList = {}, nil, nil
+local build = { steps = {} }
 
 local function parseTime(text)
 	local m, s = string.match(text or "", "^(%d+):(%d%d)$")
 	if m then
 		return tonumber(m) * 60 + tonumber(s)
 	end
+end
+
+-- Marks reached steps done and moves to the first unfinished one.
+local function advance()
+	local now = spGetGameSeconds()
+	local cur
+	for i, step in ipairs(build.steps) do
+		if not step.doneAt and (counts[step.defID] or 0) >= step.count then
+			step.doneAt = now
+		end
+		if not cur and not step.doneAt then
+			cur = i
+		end
+	end
+	if cur and cur ~= build.current and now >= build.steps[cur].by then
+		build.steps[cur].beeped = true -- already late when it became current: no sound, so misses never chain
+	end
+	if not cur and #build.steps > 0 then
+		build.allDoneAt = build.allDoneAt or now
+	end
+	build.current = cur
+end
+
+local function buildEntryError(e)
+	if type(e) ~= "table" then
+		return "not a table"
+	elseif type(e.unit) ~= "string" or not UnitDefNames[e.unit] then
+		return "unknown unit " .. tostring(e.unit)
+	elseif type(e.count) ~= "number" or e.count < 1 or e.count % 1 ~= 0 then
+		return "count must be a whole number of at least 1"
+	elseif type(e.by) ~= "string" or not parseTime(e.by) then
+		return "by must be m:ss"
+	end
+end
+
+-- Resolves the active list's build order for the player's faction; waits until the faction is known.
+local function selectBuild()
+	build = { steps = {} }
+	local list = activeList and config.lists[activeList]
+	if type(list) ~= "table" or type(list.build) ~= "table" or not faction then
+		return
+	end
+	local entries = list.build[faction]
+	if type(entries) ~= "table" then
+		Spring.Echo("bar-coach checklist: no build order for " .. faction .. " in list " .. activeList)
+		return
+	end
+	for i, e in ipairs(entries) do
+		local err = buildEntryError(e)
+		if err then
+			Spring.Echo("bar-coach checklist: list " .. activeList .. ", build entry " .. i .. ": " .. err)
+		else
+			build.steps[#build.steps + 1] = { defID = UnitDefNames[e.unit].id, count = e.count, by = parseTime(e.by) }
+		end
+	end
+	advance()
+end
+
+local function countUnit(defID, n)
+	counts[defID] = (counts[defID] or 0) + (n or 1)
+	if not faction then
+		-- Only the commander names the faction: a unit an ally gave may be of another one.
+		local prefix = UnitDefs[defID] and string.match(UnitDefs[defID].name or "", "^(%a%a%a)com$")
+		if prefix == "arm" or prefix == "cor" or prefix == "leg" then
+			faction = prefix
+			selectBuild()
+			return
+		end
+	end
+	advance()
 end
 
 local function selectList(name)
@@ -57,6 +131,8 @@ local function selectList(name)
 		end
 	end
 	Spring.Echo("bar-coach checklist: list " .. name .. ", " .. #checks .. " reminders")
+	activeList = name
+	selectBuild()
 end
 
 local function show(kind, text, seconds)
@@ -114,6 +190,14 @@ function widget:Initialize()
 	local ok, loaded = pcall(VFS.Include, CONFIG_PATH, {})
 	if ok and type(loaded) == "table" then
 		config = loaded
+		if Spring.GetGameFrame() > 0 and not spectator then
+			-- Enabled mid-game: start from the units alive now (a lost unit is not counted).
+			for defID, n in pairs(Spring.GetTeamUnitsCounts(spGetMyTeamID()) or {}) do
+				if type(defID) == "number" and type(n) == "number" then
+					countUnit(defID, n)
+				end
+			end
+		end
 		selectList(config.position)
 		if Spring.GetGameFrame() > 0 then
 			selectSpotList() -- widget enabled mid-game
@@ -141,6 +225,19 @@ function widget:TextCommand(command)
 	end
 end
 
+function widget:UnitCreated(unitID, unitDefID, unitTeam)
+	if not spectator and unitTeam == spGetMyTeamID() then
+		countUnit(unitDefID)
+	end
+end
+
+-- Only UnitGiven: UnitTaken reports the same transfer from the old team's side.
+function widget:UnitGiven(unitID, unitDefID, newTeam)
+	if not spectator and newTeam == spGetMyTeamID() then
+		countUnit(unitDefID)
+	end
+end
+
 function widget:GameFrame(frame)
 	if spectator or frame % 30 ~= 15 then
 		return
@@ -154,6 +251,11 @@ function widget:GameFrame(frame)
 				show("reminder", check.text, showSeconds)
 			end
 		end
+	end
+	local step = build.current and build.steps[build.current]
+	if step and not step.beeped and now >= step.by then
+		step.beeped = true
+		Spring.PlaySoundFile(BEEP, 1, "ui")
 	end
 	if config.energyWarning == false then
 		return
@@ -197,9 +299,79 @@ local function drawBanner(kind, text, y, size, alpha)
 	gl.Color(1, 1, 1, 1)
 end
 
+-- Build order panel: done steps green (red if late), the current step highlighted, later ones grey.
+local GREEN, RED, WHITE, GREY = { 0.45, 1, 0.45 }, { 1, 0.35, 0.3 }, { 1, 1, 1 }, { 0.65, 0.65, 0.65 }
+local HIDE_AFTER_DONE = 10
+
+local function panelText(text, x, y, size, c)
+	if font then
+		font:Begin()
+		font:SetTextColor(c[1], c[2], c[3], 1)
+		font:SetOutlineColor(0, 0, 0, 1)
+		font:Print(text, x, y, size, "vo")
+		font:End()
+	else
+		gl.Color(c[1], c[2], c[3], 1)
+		gl.Text(text, x, y, size, "vo")
+	end
+end
+
+local function clock(seconds)
+	return string.format("%d:%02d", math.floor(seconds / 60), math.floor(seconds % 60))
+end
+
+local function drawBuildPanel(now, size)
+	local steps = build.steps
+	if spectator or #steps == 0 then
+		return
+	end
+	local cur = build.current
+	if not cur and now > (build.allDoneAt or now) + HIDE_AFTER_DONE then
+		return
+	end
+	local first = math.max(1, (cur or #steps + 1) - 1)
+	local last = math.min(#steps, first + (config.showBuild or 4) - 1)
+	-- Fractions of the screen; buildPanel = { x, y } in the config moves the panel's top-left corner.
+	local pos = type(config.buildPanel) == "table" and config.buildPanel or {}
+	local x, y = vsx * (tonumber(pos[1]) or 0.78), vsy * (tonumber(pos[2]) or 0.9)
+	local rowH, width = size * 1.5, size * 17
+	gl.Color(0, 0, 0, 0.55)
+	gl.Rect(x, y - rowH * (last - first + 2), x + width, y)
+	panelText(string.upper(activeList or "") .. " - opening   " .. clock(now), x + size * 0.4, y - rowH * 0.5, size, WHITE)
+	for i = first, last do
+		local step = steps[i]
+		local def = UnitDefs[step.defID] or {}
+		local have = math.min(counts[step.defID] or 0, step.count)
+		local rowY = y - rowH * (i - first + 1.5)
+		local color, diff = GREY, ""
+		if step.doneAt then
+			color = step.doneAt <= step.by and GREEN or RED
+			diff = string.format("%+d s", math.floor(step.doneAt - step.by + 0.5))
+		elseif i == cur then
+			color = WHITE
+			gl.Color(1, 1, 1, 0.12)
+			gl.Rect(x, rowY - rowH / 2, x + width, rowY + rowH / 2)
+			gl.Color(0.45, 1, 0.45, 0.6)
+			gl.Rect(x, rowY - rowH / 2, x + width * have / step.count, rowY - rowH / 2 + size * 0.15)
+			if now > step.by then
+				color, diff = RED, string.format("%+d s", math.floor(now - step.by + 0.5))
+			end
+		end
+		gl.Color(1, 1, 1, 1)
+		gl.Texture("#" .. step.defID)
+		gl.TexRect(x + size * 0.3, rowY - size * 0.6, x + size * 1.5, rowY + size * 0.6)
+		gl.Texture(false)
+		local amount = (i == cur) and (have .. "/" .. step.count) or tostring(step.count)
+		panelText((def.translatedHumanName or def.name or "?") .. "  " .. amount, x + size * 1.9, rowY, size, color)
+		panelText(clock(step.by) .. "  " .. diff, x + size * 12, rowY, size, color)
+	end
+	gl.Color(1, 1, 1, 1)
+end
+
 function widget:DrawScreen()
 	local now = spGetGameSeconds()
 	local size = math.floor(vsy / 40)
+	drawBuildPanel(now, size * 0.7)
 	for kind, b in pairs(banners) do
 		if b.text and now < b.untilS then
 			local alpha = math.min(1, (b.untilS - now) / FADE_SECONDS)

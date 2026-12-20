@@ -66,3 +66,14 @@ def test_widget_runs_against_stubbed_game() -> None:
                         str(WIDGETS / "barcoach_checklist.config.example.lua")],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_example_config_build_order() -> None:
+    cfg = (WIDGETS / "barcoach_checklist.config.example.lua").read_text(encoding="utf-8")
+    block = re.search(r"\n\t\t\tbuild = \{\n\t\t\t\tarm = \{\n(.*?)\n\t\t\t\t\},", cfg, re.S)
+    assert block, "the example front list needs a build.arm block"
+    steps = re.findall(r'\{ unit = "(\w+)", count = (\d+), by = "([^"]*)" \}', block.group(1))
+    assert len(steps) >= 2
+    for unit, count, by in steps:
+        assert re.fullmatch(r"(arm|cor|leg)\w+", unit) and int(count) >= 1
+        assert re.fullmatch(r"\d{1,2}:\d{2}", by)
