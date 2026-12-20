@@ -91,15 +91,7 @@ game shows them. Below, "the user" is the player being coached.
    user's own: it may be in the user's language and is never committed;
    everything committed is English.
 
-7. The user may ask for a card to use while playing. Copy
-   `templates/cheat-card.html` to `build/cheat-cards.html` once (keep an existing
-   copy) and edit only its JSON block: one card per position, a one-line `focus`
-   and at most three `checks` (`at` as m:ss, `do` as one short line), taken from
-   the practice build order. Write every `<` inside a string as `\u003c`, so
-   card text cannot close the data block. Never edit the template itself for
-   one player.
-
-8. The user may ask for the build order in the in-game checklist panel. Run
+7. The user may ask for the build order in the in-game checklist panel. Run
    `python -m barcoach buildorder <spot> --lua` (same options as above) and
    give them its output to paste into their BAR config
    (`LuaUI/Config/barcoach_checklist.lua`) under `lists.<spot>.build`, then to

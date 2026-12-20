@@ -10,6 +10,10 @@ All notable changes to this project are documented here. The format follows
 
 - Checklist widget: a `build` order per list and faction shows as a panel that ticks steps as you start units, with the time ahead or behind and one beep per late step; `buildorder <spot> --lua` drafts it (`docs/widget.md`).
 
+### Removed
+
+- The in-game card template and its test: the checklist widget shows the reminders and build order in the game, and `render` (`build/playbooks.html`) covers use before a game or where a lobby disables user widgets.
+
 ## [0.2.1] - 2026-12-20
 
 The same changes were first prepared as 0.2.0. That tag name could not be used on GitHub, which keeps a tag name reserved once an immutable release has used it, so 0.2.0 was never published.
