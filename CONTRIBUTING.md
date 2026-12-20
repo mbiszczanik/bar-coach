@@ -56,3 +56,9 @@ of the next version number.
    prints the merge commit. The `release` workflow checks that the tagged commit is on
    `main`, is the one that set the version in `pyproject.toml` and has a matching
    `CHANGELOG.md` section, then publishes a GitHub release with that section as its notes.
+   The run page shows the result as a notice and a summary with the notes.
+
+If GitHub refuses the tag with `GH013 ... creations being restricted` although no ruleset
+applies, the tag name was used by an immutable release that was later deleted; GitHub
+never allows that name again. Release the next patch version instead and say so in its
+`CHANGELOG.md` section (0.2.0 is such a case).

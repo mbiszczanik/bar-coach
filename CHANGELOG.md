@@ -10,13 +10,15 @@ All notable changes to this project are documented here. The format follows
 
 - Checklist widget: a `build` order per list and faction shows as a panel that ticks steps as you start units, with the time ahead or behind and one beep per late step; `buildorder <spot> --lua` drafts it (`docs/widget.md`).
 
-## [0.2.0] - 2026-12-19
+## [0.2.1] - 2026-12-20
+
+The same changes were first prepared as 0.2.0. That tag name could not be used on GitHub, which keeps a tag name reserved once an immutable release has used it, so 0.2.0 was never published.
 
 ### Added
 
 - Contributing guide, security policy, code of conduct, issue and pull request templates.
 - `templates/cheat-card.html`: in-game cheat cards, one per position with at most three timed checks, filled from a JSON block, for a second screen or A6 print.
-- `tools/release.py` and `mise run release:suggest`/`release:bump`: suggest the next SemVer version from `CHANGELOG.md` and write it; pushing a `vX.Y.Z` tag publishes a GitHub release (`CONTRIBUTING.md`).
+- `tools/release.py` and `mise run release:suggest`/`release:bump`: suggest the next SemVer version from `CHANGELOG.md` and write it; pushing a `vX.Y.Z` tag publishes a GitHub release and reports the result as a notice and a summary on the workflow run page (`CONTRIBUTING.md`).
 - `widgets/barcoach_checklist.lua`: a display-only BAR user widget that shows your timed reminders from a config file and warns when energy storage is full (`docs/widget.md`).
 - Checklist widget: `spots` in the config picks the reminder list from the map and your start position; `/luaui barcoach where` prints the line to add.
 
