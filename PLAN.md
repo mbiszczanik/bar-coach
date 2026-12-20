@@ -152,4 +152,9 @@ and extend `test_buildorder_not_enough_data_and_map_resolution` with one `--lua`
   - Blocker: the BAR data folder's `springsettings.cfg` was modified at engine start although the engine
     listed it as a read-only config source. A second run needs the maintainer's yes; candidate fix:
     `--config <scratch file>`.
+- In-game check by the maintainer (online 8v8, Cortex, `front` list with 13 draft steps from `--lua`):
+  the panel draws top right below the resource bar; faction cor detected; a finished step shows green
+  with its lead (-7 s); the current step is highlighted, red when late (+16 s), with have/count (1/2);
+  the next steps are grey. Not yet confirmed: the beep, and a player who joins mid-game as a substitute
+  (the spectator state is read once at load).
 - Then: delete this file, push, PR to main with `Closes #8` (maintainer's yes needed).
