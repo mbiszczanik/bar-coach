@@ -1,6 +1,6 @@
 -- Copy to LuaUI/Config/barcoach_checklist.lua in your BAR data folder and edit.
 -- Data only: the widget loads it with an empty environment, so no function calls.
--- The numbers below are invented examples; use your own from the cheat cards.
+-- The numbers below are invented examples; use your own from your playbook.
 return {
 	position = "front", -- list used when no spot below matches; "/luaui barcoach <name>" switches
 	-- Per map (exact name, version included): the spot nearest your start position picks

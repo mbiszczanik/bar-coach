@@ -15,7 +15,7 @@ data folder, not in this repository.
 2. Copy `widgets/barcoach_checklist.lua` to `<data folder>/LuaUI/Widgets/`.
 3. Copy `widgets/barcoach_checklist.config.example.lua` to
    `<data folder>/LuaUI/Config/barcoach_checklist.lua` and replace the example lists
-   with your own, at most three reminders per list (the same points as your cheat card).
+   with your own, at most three reminders per list.
 4. Start a skirmish against AI, press F11 and enable "bar-coach checklist". The console
    prints which list it loaded, or that the config file is missing.
 
