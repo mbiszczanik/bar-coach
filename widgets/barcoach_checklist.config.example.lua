@@ -23,6 +23,8 @@ return {
 			{ at = "12:00", text = "Energy bar not full; metal income near 30/s" },
 			-- Optional build order per faction: a step is done once you have started `count` of
 			-- `unit` since game start. "python -m barcoach buildorder <spot> --lua" drafts one.
+			-- Two openings for one position: write build = { veh = { arm = ... }, bots = { arm = ... } }
+			-- and your first factory (Vehicle Plant or Bot Lab) picks one; before it, veh shows.
 			build = {
 				arm = {
 					{ unit = "armmex", count = 2, by = "0:40" },
