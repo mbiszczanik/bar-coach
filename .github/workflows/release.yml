@@ -25,3 +25,17 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Report
+        if: success()
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+          echo "::notice title=Released $GITHUB_REF_NAME::$url"
+          { echo "## Released $GITHUB_REF_NAME"; echo
+            echo "Commit \`${GITHUB_SHA::7}\` on main. [Release page]($url)"; echo
+            cat notes.md; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report failure
+        if: failure()
+        run: |
+          echo "::error title=$GITHUB_REF_NAME not released::See the failed step above. A tag name used by a deleted immutable release can never be used again: release the next patch version instead."
+          { echo "## $GITHUB_REF_NAME not released"; echo
+            echo "See the failed step. Steps and checks: \`CONTRIBUTING.md\`, section Releases."; } >> "$GITHUB_STEP_SUMMARY"
