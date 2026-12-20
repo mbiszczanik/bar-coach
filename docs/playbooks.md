@@ -40,6 +40,53 @@ variants:                   # optional
 Milestone keys: `id`, `stage`, `target_s`, `note`, `optional`, `variant`. Variant keys:
 `name`, `when`, `unless`, `note`. Any other key is an error.
 
+## Keys for the checklist widget
+
+`python -m barcoach widget` builds the in-game widget's config from these optional
+top-level keys, so the playbook stays the only place where you edit your plan. They go
+in the same yaml block, before or after `milestones` and `variants`; `milestones` stays
+required.
+
+```yaml
+map: Supreme Isthmus v2.1   # exact in-game map name; required with spots
+spots:                      # start positions of this spot, from "/luaui barcoach where"
+  - x: 1000
+    z: 2000
+reminders:
+  - at: "6:30"
+    text: 4 T2 extractors, then the advanced geothermal
+build:                      # per faction: arm, cor, leg
+  arm:
+    - unit: armnanotc       # internal unit name, starting with the faction
+      count: 5              # how many you have started since the game began
+      by: "4:50"
+```
+
+A position you can open in two ways holds its faction blocks under `veh` and `bots`
+instead (your first factory picks one in the game). These openings are not the
+`variants` above, which `analyze` picks after the match from your milestones:
+
+```yaml
+build:
+  veh:
+    arm:
+      - unit: armvp
+        count: 1
+        by: "1:00"
+  bots:
+    arm:
+      - unit: armlab
+        count: 1
+        by: "1:00"
+```
+
+`map` must match the playbook's folder (its slug). `x` and `z` are non-negative numbers,
+`at` and `by` are `m:ss`, `count` is a positive integer. Any other key inside these
+blocks is an error that names the file and line. Whether a unit name exists is checked
+only in the game, where the widget reports it in the console.
+
+## The parser's rules
+
 Rules the parser enforces, each failure naming the file and, where possible, the line:
 
 - `stage` defaults to the id. Items of one stage must be listed together; a stage

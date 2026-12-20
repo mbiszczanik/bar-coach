@@ -49,6 +49,7 @@ skipped without it; CI installs it.
 - `explore [--map M] [--spot S]`: which metrics track skill on each map position; stores the verdicts.
 - `trends [--json]`: recurring weaknesses and strengths per position; updates `state/player-model.md`.
 - `render [--out FILE]`: every playbook with its numbers as one local HTML page (`build/playbooks.html`).
+- `widget [--map M] [--out FILE]`: the checklist widget config from the playbooks (`build/barcoach_checklist.lua`).
 - `buildorder <spot> [--json]`: the player's opening against the top quartile on one position (reads `data/raw`).
 
 ## Data layout
@@ -60,7 +61,7 @@ skipped without it; CI installs it.
   `trends` creates the ignored `state/player-model.md` and writes between the trends
   markers. Private notes and practice build orders belong only in that local file.
   Never stage it or use index flags to hide private changes in a tracked file.
-- `build/` is ignored: the rendered playbook page.
+- `build/` is ignored: the rendered playbook page and the generated widget config.
 - `widgets/` holds the in-game checklist widget and its example config. A player's own
   config lives in the BAR data folder (`LuaUI/Config/barcoach_checklist.lua`), never here.
 - `.personal-patterns` is ignored: one literal per line (the player's name, id) that the

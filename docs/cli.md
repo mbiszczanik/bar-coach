@@ -95,6 +95,17 @@ names; keep it local.
 Exit 6 when nothing is computed at the current version or there are no playbooks,
 exit 7 when a playbook is malformed or not UTF-8.
 
+## widget
+
+`widget [--map M] [--out FILE]`: write the in-game checklist widget config
+(`docs/widget.md`) from the `map`, `spots`, `reminders` and `build` keys of the playbooks
+(`docs/playbooks.md`). `--map` takes the exact map name or its playbook folder. `--out`
+defaults to `build/barcoach_checklist.lua` and is replaced whole. It needs no user id and
+no match data.
+
+Exit 6 when no playbook has `spots`, `reminders` or `build`, exit 7 when a playbook is
+malformed or not UTF-8; nothing is written then.
+
 ## buildorder
 
 `buildorder SPOT [--map NAME] [--until M[:SS]] [--need MILESTONE] [--faction F]

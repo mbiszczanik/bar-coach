@@ -19,6 +19,23 @@ data folder, not in this repository.
 4. Start a skirmish against AI, press F11 and enable "bar-coach checklist". The console
    prints which list it loaded, or that the config file is missing.
 
+## Generate the config from your playbooks
+
+Instead of editing the config by hand, keep the plan in your playbooks (the `map`,
+`spots`, `reminders` and `build` keys, see `docs/playbooks.md`) and run:
+
+```
+python -m barcoach widget --out "<data folder>/LuaUI/Config/barcoach_checklist.lua"
+```
+
+Without `--out` the file goes to `build/barcoach_checklist.lua`, to copy yourself. The
+command replaces the whole output file: hand edits, changed settings and lists without a
+playbook are lost, and `--map` writes that one map only.
+
+- Each playbook gives one list named after its spot (`geo`). Two maps with the same spot
+  get `<map folder>-geo`.
+- `position`, the list for a map without `spots`, is the first list name in order.
+
 ## Use
 
 - `spots` picks the list from where you start. For each map, list the start positions

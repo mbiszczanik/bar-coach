@@ -92,7 +92,10 @@ game shows them. Below, "the user" is the player being coached.
    everything committed is English.
 
 7. The user may ask for the build order in the in-game checklist panel. Run
-   `python -m barcoach buildorder <spot> --lua` (same options as above) and
-   give them its output to paste into their BAR config
-   (`LuaUI/Config/barcoach_checklist.lua`) under `lists.<spot>.build`, then to
-   edit it to their own plan. Never write into their BAR data folder yourself.
+   `python -m barcoach buildorder <spot> --lua` (same options as above) for a
+   draft, agree the steps with them, and put the steps into the `build` key of
+   `playbooks/<map-slug>/<spot-slug>.md` (format: `docs/playbooks.md`), not into
+   the widget config. Then run `python -m barcoach widget` and tell them to copy
+   `build/barcoach_checklist.lua` to `LuaUI/Config/` in their BAR data folder; it
+   replaces the file there, so warn them when they edited it by hand. Never write
+   into their BAR data folder yourself.
