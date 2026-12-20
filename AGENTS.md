@@ -93,7 +93,9 @@ follows it.
 - Run `python tools/check_no_personal_data.py --staged` before every commit; it must
   exit 0. It exits 2 without a pattern list: in a new clone or worktree, copy the main checkout's ignored
   `.personal-patterns` into its root. If there is no list, ask the player; do not opt out on your own, because the
-  scan then cannot find the player's name or id.
+  scan then cannot find the player's name or id. When preparing to prune a merged worktree, the agent shall delete
+  that worktree's `.personal-patterns` only if it can verify that the file is the unchanged copy made during worktree
+  setup; the prune tool keeps a worktree that still holds it.
 - Never copy `data/raw/` or `data/barcoach.db` outside this repository (a scratch folder counts as outside). When an
   analysis needs the database, copy it with the sqlite3 backup API into the worktree's ignored `data/` and delete the
   copy afterwards.
