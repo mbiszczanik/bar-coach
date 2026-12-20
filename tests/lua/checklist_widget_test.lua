@@ -8,6 +8,8 @@ local function reset(opts)
 	UnitDefNames, UnitDefs = {}, {}
 	for id, d in pairs({ [1] = { "armmex", "Metal Extractor" }, [2] = { "armwin", "Wind Turbine" },
 		[3] = { "armlab", "Bot Lab" }, [4] = { "armvp", "Vehicle Plant" }, [9] = { "armcom", "Armada Commander" },
+		[5] = { "armcv", "Construction Vehicle" }, [6] = { "armck", string.rep("\196\133", 20) },
+		[7] = { "armrad", string.rep("\255", 30) },
 		[11] = { "cormex", "Metal Extractor" }, [19] = { "corcom", "Cortex Commander" } }) do
 		UnitDefNames[d[1]] = { id = id }
 		UnitDefs[id] = { name = d[1], translatedHumanName = d[2] }
@@ -155,7 +157,10 @@ f:write('return { position = "front", lists = {\n'
 	.. '  { unit = "armmex", count = 2, by = "0:35" }, { unit = "armwin", count = 2, by = "1:20" },\n'
 	.. '  { unit = "armlab", count = 1, by = "2:10" }, { unit = "armmex", count = 4, by = "3:00" } } } },\n'
 	.. ' tech = { build = { arm = { { unit = "armmex", count = 2, by = "5:00" } } } },\n'
-	.. ' typo = { build = { arm = { { unit = "armnope", count = 1, by = "1:00" }, { unit = "armmex", count = 0, by = "x" },\n'
+	.. ' long = { build = { arm = { { unit = "armcv", count = 1, by = "2:00" }, { unit = "armck", count = 1, by = "2:30" },\n'
+	.. '  { unit = "armlab", count = 1, by = "3:00" } } } },\n'
+	.. ' broken = { build = { arm = { { unit = "armrad", count = 1, by = "1:00" } } } },\n'
+	.. ' typo ={ build = { arm = { { unit = "armnope", count = 1, by = "1:00" }, { unit = "armmex", count = 0, by = "x" },\n'
 	.. '  { unit = "armmex", count = 1, by = "4:00" } } } },\n'
 	.. ' typo2 = { build = { arm = { { unit = "armmex", count = 1, by = true }, { unit = "armmex", count = 1, by = "4:00" } } } } } }\n')
 f:close()
@@ -342,6 +347,34 @@ out = draw()
 check("spectator sees no panel", out == "" and #textures == 0)
 reset({ config = buildCfg })
 check("no panel before the faction is known", draw() == "" and #textures == 0)
+
+-- Long names: each name row must end before the time column (0.6 em per byte stands in for the font).
+reset({ config = buildCfg })
+built(9)
+widget:TextCommand("barcoach long")
+local rows = {}
+gl = {
+	Color = function() end, Rect = function() end, Texture = function() end, TexRect = function() end,
+	GetTextWidth = function(t) return #t * 0.6 end,
+	Text = function(t, x, _, s) rows[#rows + 1] = { t = t, x = x, s = s } end,
+}
+widget:DrawScreen()
+local timeX, names = nil, {}
+for _, r in ipairs(rows) do
+	if r.t:match("^%d+:%d%d  ") then timeX = timeX or r.x else names[#names + 1] = r end
+end
+local fits = timeX ~= nil and #names == 4
+for i = 2, #names do
+	fits = fits and names[i].x + #names[i].t * 0.6 * names[i].s <= timeX
+end
+check("long unit names end before the time column", fits)
+check("a shortened name keeps the current step's count", names[2] and names[2].t:find("%.%.  0/1$") ~= nil)
+check("a short name is not shortened", names[4] and names[4].t == "Bot Lab  1")
+check("a shortened name keeps whole UTF-8 characters", names[3] and names[3].t:gsub("\196\133", "") == "..  1")
+rows = {}
+widget:TextCommand("barcoach broken")
+widget:DrawScreen()
+check("a name that is not valid UTF-8 is shortened too", rows[2] and rows[2].t:find("^\255+%.%.  0/1$") ~= nil)
 os.remove(buildCfg)
 
 -- Build variants: the first factory picks the veh or bots block of a list.

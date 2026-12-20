@@ -304,10 +304,15 @@ end
 local COLORS = { reminder = { 1, 0.82, 0.25 }, warning = { 1, 0.35, 0.3 } }
 local FADE_SECONDS = 1
 
+-- Width of text drawn at size 1; multiply by the drawn size.
+local function textWidth(text)
+	return font and font:GetTextWidth(text) or gl.GetTextWidth(text)
+end
+
 local function drawBanner(kind, text, y, size, alpha)
 	local c = COLORS[kind]
 	local x = vsx * 0.5
-	local width = (font and font:GetTextWidth(text) or gl.GetTextWidth(text)) * size
+	local width = textWidth(text) * size
 	local padX, padY = size * 0.8, size * 0.45
 	local x1, x2 = x - width / 2 - padX, x + width / 2 + padX
 	local y1, y2 = y - size / 2 - padY, y + size / 2 + padY
@@ -347,6 +352,19 @@ end
 
 local function clock(seconds)
 	return string.format("%d:%02d", math.floor(seconds / 60), math.floor(seconds % 60))
+end
+
+-- Shortens name (by whole UTF-8 characters) so that name .. suffix fits maxWidth at size.
+local function fitName(name, suffix, maxWidth, size)
+	if textWidth(name .. suffix) * size <= maxWidth then
+		return name .. suffix
+	end
+	while name ~= "" and textWidth(name .. ".." .. suffix) * size > maxWidth do
+		local shorter = name:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
+		-- A byte that is not valid UTF-8 matches nothing; drop it alone so the loop ends.
+		name = shorter ~= name and shorter or name:sub(1, -2)
+	end
+	return name .. ".." .. suffix
 end
 
 local function drawBuildPanel(now, size)
@@ -391,7 +409,9 @@ local function drawBuildPanel(now, size)
 		gl.TexRect(x + size * 0.3, rowY - size * 0.6, x + size * 1.5, rowY + size * 0.6)
 		gl.Texture(false)
 		local amount = (i == cur) and (have .. "/" .. step.count) or tostring(step.count)
-		panelText((def.translatedHumanName or def.name or "?") .. "  " .. amount, x + size * 1.9, rowY, size, color)
+		-- The name gives way to the count and the time column: a long name overlapped them.
+		local label = fitName(def.translatedHumanName or def.name or "?", "  " .. amount, size * 9.6, size)
+		panelText(label, x + size * 1.9, rowY, size, color)
 		panelText(clock(step.by) .. "  " .. diff, x + size * 12, rowY, size, color)
 	end
 	gl.Color(1, 1, 1, 1)

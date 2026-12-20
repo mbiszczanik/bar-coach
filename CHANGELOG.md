@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows
 
 - Checklist widget: after a list switch, a step already reached shows when you reached it, not when you switched.
 
+### Fixed
+
+- Checklist widget: a long unit name in the build order panel is shortened with `..` instead of running into the time column; the count stays.
+
 ### Removed
 
 - The in-game card template and its test: the checklist widget shows the reminders and build order in the game, and `render` (`build/playbooks.html`) covers use before a game or where a lobby disables user widgets.

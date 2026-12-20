@@ -81,6 +81,7 @@ front = {
   selected opening has no block for your faction, the panel stays hidden and the console
   says so. Enabled in the middle of a game, the widget goes by the factories you have
   alive, and picks `veh` when you have both kinds.
+- A unit name too long for its row is shortened with `..`; the count and the time stay.
 - `showBuild` sets how many steps show at once (default 4). `buildPanel = { x, y }` moves
   the panel's top-left corner, as fractions of the screen (default `{ 0.78, 0.9 }`).
 - Switching the list (`/luaui barcoach tech`) keeps what you have built. Enabled in the
