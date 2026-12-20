@@ -85,8 +85,10 @@ follows it.
 
 ## Rules
 
-- Contact no network service except through `python -m barcoach sync` (and
-  `resolve-user`), and only when the user asks for it in the session.
+- Fetch match data only through `python -m barcoach sync` (and `resolve-user`), and only
+  when the user asks for it in the session, so every Gex request stays within the sync budget.
+  Web searches and public documentation (game, engine, libraries) are allowed; never put a
+  player name, user id or anything from `data/` or `state/` into a search or request.
 - Never commit `data/`, `state/` (beyond the example), `playbooks/` or `build/`; notes in
   `state/player-model.md` and the user's playbooks are the user's own.
 - Run `python tools/check_no_personal_data.py --staged` before every commit; it must
