@@ -7,7 +7,7 @@ local function reset(opts)
 	state = { frame = opts.frame or 0, start = opts.start, config = opts.config, counts = opts.counts }
 	UnitDefNames, UnitDefs = {}, {}
 	for id, d in pairs({ [1] = { "armmex", "Metal Extractor" }, [2] = { "armwin", "Wind Turbine" },
-		[3] = { "armlab", "Bot Lab" }, [9] = { "armcom", "Armada Commander" },
+		[3] = { "armlab", "Bot Lab" }, [4] = { "armvp", "Vehicle Plant" }, [9] = { "armcom", "Armada Commander" },
 		[11] = { "cormex", "Metal Extractor" }, [19] = { "corcom", "Cortex Commander" } }) do
 		UnitDefNames[d[1]] = { id = id }
 		UnitDefs[id] = { name = d[1], translatedHumanName = d[2] }
@@ -343,6 +343,67 @@ check("spectator sees no panel", out == "" and #textures == 0)
 reset({ config = buildCfg })
 check("no panel before the faction is known", draw() == "" and #textures == 0)
 os.remove(buildCfg)
+
+-- Build variants: the first factory picks the veh or bots block of a list.
+local variantCfg = os.tmpname()
+f = io.open(variantCfg, "w")
+local function steps(factory)
+	return '{ arm = { { unit = "armmex", count = 2, by = "0:35" }, { unit = "armwin", count = 1, by = "1:20" },'
+		.. ' { unit = "' .. factory .. '", count = 1, by = "2:00" } } }'
+end
+f:write('return { position = "front", lists = {\n'
+	.. ' front = { build = { veh = ' .. steps("armvp") .. ', bots = ' .. steps("armlab") .. ' } },\n'
+	.. ' tech = { build = { veh = ' .. steps("armvp") .. ', bots = ' .. steps("armlab") .. ' } },\n'
+	.. ' geo = { build = { bots = ' .. steps("armlab") .. ' } } } }\n')
+f:close()
+local function shows(name)
+	return draw():find(name, 1, true) ~= nil
+end
+
+reset({ config = variantCfg })
+built(9)
+check("veh variant before any factory", shows("Vehicle Plant"))
+state.frame = 10 * 30
+built(1, 2)
+state.frame = 40 * 30
+built(3)
+check("a bot lab selects the bots variant", not shows("Vehicle Plant"))
+check("switching keeps the time a step was reached", shows("-25 s"))
+built(4)
+check("only the first factory selects", not shows("Vehicle Plant"))
+widget:TextCommand("barcoach tech")
+check("the opening holds across a list switch", not shows("Vehicle Plant"))
+
+reset({ config = variantCfg })
+built(9)
+built(4)
+built(3)
+check("a vehicle plant selects the veh variant", shows("Vehicle Plant") and not shows("Bot Lab"))
+
+reset({ config = variantCfg })
+built(9)
+widget:UnitGiven(0, 3, 0, 1)
+check("a gifted factory selects nothing", shows("Vehicle Plant"))
+
+reset({ config = variantCfg, frame = 900, counts = { [9] = 1, [3] = 1 } })
+check("mid-game: a living bot lab selects bots", shows("Bot Lab") and not shows("Vehicle Plant"))
+reset({ config = variantCfg, frame = 900, counts = { [9] = 1, [3] = 1, [4] = 1 } })
+built(3)
+check("mid-game with both factory kinds stays on veh", shows("Vehicle Plant"))
+
+reset({ config = variantCfg })
+built(9)
+widget:TextCommand("barcoach geo")
+check("a list with only bots shows it before any factory", shows("Bot Lab"))
+built(4)
+check("no block for the selected opening hides the panel", draw() == "")
+check("the missing opening is reported", echoed("no build order for arm in list geo (veh)"))
+
+reset({ config = variantCfg })
+local okCor = pcall(built, 19)
+check("missing faction block does not fail", okCor and draw() == "")
+check("missing faction block is reported", echoed("no build order for cor in list front (veh)"))
+os.remove(variantCfg)
 
 if failures > 0 then
 	os.exit(1)

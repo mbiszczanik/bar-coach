@@ -38,6 +38,14 @@ local font
 -- Build order: units started per unit def (never decreases), the player's faction, the active list's steps.
 local counts, faction, activeList = {}, nil, nil
 local build = { steps = {} }
+local reached = {} -- reached[defID][n]: game time the n-th unit of that def was started
+-- The first factory names the opening; a list may hold one build variant per opening.
+local OPENINGS = { armlab = "bots", corlab = "bots", leglab = "bots", armvp = "veh", corvp = "veh", legvp = "veh" }
+local opening = nil
+
+local function openingOf(defID)
+	return UnitDefs[defID] and OPENINGS[UnitDefs[defID].name]
+end
 
 local function parseTime(text)
 	local m, s = string.match(text or "", "^(%d+):(%d%d)$")
@@ -51,9 +59,7 @@ local function advance()
 	local now = spGetGameSeconds()
 	local cur
 	for i, step in ipairs(build.steps) do
-		if not step.doneAt and (counts[step.defID] or 0) >= step.count then
-			step.doneAt = now
-		end
+		step.doneAt = step.doneAt or (reached[step.defID] or {})[step.count]
 		if not cur and not step.doneAt then
 			cur = i
 		end
@@ -86,15 +92,20 @@ local function selectBuild()
 	if type(list) ~= "table" or type(list.build) ~= "table" or not faction then
 		return
 	end
-	local entries = list.build[faction]
+	local blocks, label = list.build, activeList
+	if blocks.veh or blocks.bots then
+		build.opening = opening or (blocks.veh and "veh" or "bots")
+		blocks, label = blocks[build.opening], activeList .. " (" .. build.opening .. ")"
+	end
+	local entries = type(blocks) == "table" and blocks[faction]
 	if type(entries) ~= "table" then
-		Spring.Echo("bar-coach checklist: no build order for " .. faction .. " in list " .. activeList)
+		Spring.Echo("bar-coach checklist: no build order for " .. faction .. " in list " .. label)
 		return
 	end
 	for i, e in ipairs(entries) do
 		local err = buildEntryError(e)
 		if err then
-			Spring.Echo("bar-coach checklist: list " .. activeList .. ", build entry " .. i .. ": " .. err)
+			Spring.Echo("bar-coach checklist: list " .. label .. ", build entry " .. i .. ": " .. err)
 		else
 			build.steps[#build.steps + 1] = { defID = UnitDefNames[e.unit].id, count = e.count, by = parseTime(e.by) }
 		end
@@ -103,7 +114,12 @@ local function selectBuild()
 end
 
 local function countUnit(defID, n)
-	counts[defID] = (counts[defID] or 0) + (n or 1)
+	local had = counts[defID] or 0
+	counts[defID] = had + (n or 1)
+	reached[defID] = reached[defID] or {}
+	for i = had + 1, counts[defID] do
+		reached[defID][i] = spGetGameSeconds()
+	end
 	if not faction then
 		-- Only the commander names the faction: a unit an ally gave may be of another one.
 		local prefix = UnitDefs[defID] and string.match(UnitDefs[defID].name or "", "^(%a%a%a)com$")
@@ -192,11 +208,17 @@ function widget:Initialize()
 		config = loaded
 		if Spring.GetGameFrame() > 0 and not spectator then
 			-- Enabled mid-game: start from the units alive now (a lost unit is not counted).
+			local alive = {}
 			for defID, n in pairs(Spring.GetTeamUnitsCounts(spGetMyTeamID()) or {}) do
 				if type(defID) == "number" and type(n) == "number" then
 					countUnit(defID, n)
+					if n > 0 and openingOf(defID) then
+						alive[openingOf(defID)] = true
+					end
 				end
 			end
+			-- Which came first is unknown with both kinds alive: keep the default, veh.
+			opening = (alive.veh and "veh") or (alive.bots and "bots") or nil
 		end
 		selectList(config.position)
 		if Spring.GetGameFrame() > 0 then
@@ -228,6 +250,13 @@ end
 function widget:UnitCreated(unitID, unitDefID, unitTeam)
 	if not spectator and unitTeam == spGetMyTeamID() then
 		countUnit(unitDefID)
+		-- Only a factory the player starts selects the opening, not one an ally gives.
+		if not opening then
+			opening = openingOf(unitDefID)
+			if opening and build.opening and build.opening ~= opening then
+				selectBuild()
+			end
+		end
 	end
 end
 

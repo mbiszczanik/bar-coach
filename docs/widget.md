@@ -65,6 +65,22 @@ front = {
 - `python -m barcoach buildorder <spot> --lua` prints a draft from the top quartile's
   opening on that position. Paste it under `build` of the list named after the spot
   (`front`, `geo`, `second-front`), then edit it to your own plan.
+- A position you can open in two ways can hold one build order per opening, and your first
+  factory picks it: a Bot Lab selects `bots`, a Vehicle Plant selects `veh`.
+
+  ```lua
+  build = {
+  	veh = { arm = { ... }, cor = { ... } },
+  	bots = { arm = { ... }, cor = { ... } },
+  },
+  ```
+
+  Until you start a factory the panel shows `veh`, or `bots` if the list has no `veh`.
+  Switching keeps what you have built and when. The first factory you start decides for the
+  whole game, even if you cancel it; a factory an ally gives you decides nothing. If the
+  selected opening has no block for your faction, the panel stays hidden and the console
+  says so. Enabled in the middle of a game, the widget goes by the factories you have
+  alive, and picks `veh` when you have both kinds.
 - `showBuild` sets how many steps show at once (default 4). `buildPanel = { x, y }` moves
   the panel's top-left corner, as fractions of the screen (default `{ 0.78, 0.9 }`).
 - Switching the list (`/luaui barcoach tech`) keeps what you have built. Enabled in the
