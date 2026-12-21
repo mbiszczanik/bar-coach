@@ -36,8 +36,8 @@ response. Do not paste player names, user ids or raw match data into issues or p
 - One change per pull request, on a branch, with a short description of what and why.
 - Add or update tests for changed behavior and note user-visible changes under
   `Unreleased` in `CHANGELOG.md`.
-- The `merge-gate` check reads the maintainer's review line in the pull request text and is red without one.
-  It is not required, and you do not need to act on it.
+- `test` is the required check. `merge-gate` is for the maintainer and not required: it is red without a review
+  line in the pull request text, or when a protected file such as a workflow changes. You need not act on it.
 - The rules for agents and contributors are in [AGENTS.md](AGENTS.md).
 
 ## Releases
