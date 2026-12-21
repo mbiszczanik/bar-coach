@@ -12,6 +12,7 @@ import math
 from dataclasses import asdict, dataclass, field
 
 from barcoach.benchmark import FINDINGS_MIN_N, MIN_METAL_PRODUCED, BenchRow, Finding, MatchBenchmark, pct100
+from barcoach.constraints import ConstraintReport, find_constraints
 from barcoach.explore import Signal, signal_tag
 from barcoach.metrics import CHECKPOINTS_S, METRIC_NAMES
 from barcoach.playbook import MilestoneResult, PlaybookReport
@@ -96,6 +97,26 @@ def _signal_json(s: Signal | None) -> dict | None:
     return None if s is None else {"verdict": s.verdict, "concordance": s.concordance, "q": s.q}
 
 
+def _constraints_json(cr: ConstraintReport) -> dict:
+    return {
+        "cohort": "spot",
+        "checkpoints": [
+            {
+                "checkpoint_s": c.checkpoint_s,
+                "binding": c.binding,
+                "candidates": [
+                    {
+                        "name": k.name, "fires": k.fires, "strength": k.strength, "reason": k.reason,
+                        "inputs": [asdict(i) for i in k.inputs],
+                    }
+                    for k in c.candidates
+                ],
+            }
+            for c in cr.checkpoints
+        ],
+    }
+
+
 def to_json(a: Analysis, *, include_rows: bool = False) -> str:
     """JSON document for the /analyze skill. Top-level keys:
 
@@ -112,7 +133,13 @@ def to_json(a: Analysis, *, include_rows: bool = False) -> str:
     past what the skill's Bash tool can read without truncation. When False,
     each cohort's "rows" key is omitted entirely (absent, not an empty list);
     pass True to get "rows" = every BenchRow field.
+
+    constraints = {cohort: "spot", checkpoints: [{checkpoint_s, binding, candidates:
+    [{name, fires, strength, reason, inputs: [{metric, value, n, median, pct, usable}]}]}]}
+    for 5:00, 8:00 and 12:00 (barcoach.constraints); `binding` is one candidate name or
+    null, and the reason for a null goes to `notes`. playbook.levers = [{constraint, do}].
     """
+    cr = find_constraints(next((b for b, _ in a.cohorts if b.cohort == "spot"), None))
     doc = {
         "game_id": a.game_id,
         "match": dict(a.match_info, position=a.position),
@@ -134,13 +161,15 @@ def to_json(a: Analysis, *, include_rows: bool = False) -> str:
             }
             for b, fs in a.cohorts
         },
-        "notes": a.notes,
+        "notes": a.notes + cr.notes,
+        "constraints": _constraints_json(cr),
         "playbook": None if a.playbook is None else {
             "path": a.playbook.path,
             "variant": a.playbook.variant,
             "variant_note": a.playbook.variant_note,
             "variant_n": a.playbook.variant_n,
             "milestones": [asdict(r) for r in a.playbook.results],
+            "levers": [asdict(l) for l in a.playbook.levers],
         },
     }
     return json.dumps(doc, indent=1, allow_nan=False)

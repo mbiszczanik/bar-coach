@@ -61,6 +61,14 @@ afterwards.
 The output covers the checkpoint table, the strongest findings tagged with their
 `explore` verdicts, and the position playbook graded milestone by milestone.
 
+The JSON also has `constraints`: `{cohort: "spot", checkpoints: [...]}` with one entry
+for 5:00, 8:00 and 12:00. Each has `checkpoint_s`, `binding` (one of `build_power`,
+`metal_income`, `energy_waste`, `idle_army`, or null) and `candidates`, every candidate
+with `fires` (null when it cannot be decided), `strength`, `reason` and `inputs`
+(`metric`, `value`, `n`, `median`, `pct`, `usable`). A checkpoint without a binding
+candidate explains why in `notes`. `playbook.levers` lists the playbook's `levers`.
+The rules are in `docs/metrics.md`.
+
 ## explore
 
 `explore [--map NAME] [--spot LABEL]`: for each map and position, test which metrics

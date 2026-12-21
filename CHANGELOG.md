@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `analyze --json` names the match's bottleneck: `constraints` lists the candidates `build_power`, `metal_income`, `energy_waste` and `idle_army` per checkpoint with their inputs and at most one `binding`; playbooks take optional `levers` with the fix per constraint (`docs/metrics.md`, `docs/playbooks.md`).
 - Checklist widget: a `build` order per list and faction shows as a panel that ticks steps as you start units, with the time ahead or behind and one beep per late step; `buildorder <spot> --lua` drafts it (`docs/widget.md`).
 - Checklist widget: a list's `build` can hold a `veh` and a `bots` variant; the first factory you start picks one (`docs/widget.md`).
 

@@ -302,3 +302,47 @@ def test_playbook_variant_in_json_and_text(tmp_path):
     lines = render_text(a).split("\n")
     head = next(i for i, l in enumerate(lines) if l.startswith("playbook (playbooks/m/geo.md)"))
     assert lines[head + 1] == "  line: self-tech -- own T2 lab; top-quartile teams on this line: 34"
+
+
+def test_json_constraints_section(tmp_path):
+    doc = json.loads(to_json(_two_cohorts(tmp_path)))
+    cs = doc["constraints"]
+    assert cs["cohort"] == "spot" and [c["checkpoint_s"] for c in cs["checkpoints"]] == [300, 480, 720]
+    assert all(c["binding"] is None for c in cs["checkpoints"])
+    cand = cs["checkpoints"][0]["candidates"]
+    assert [k["name"] for k in cand] == ["build_power", "metal_income", "energy_waste", "idle_army"]
+    assert set(cand[0]) == {"name", "fires", "strength", "reason", "inputs"}
+    assert set(cand[0]["inputs"][0]) == {"metric", "value", "n", "median", "pct", "usable"}
+    assert cand[0]["fires"] is None and "no value" in cand[0]["reason"]
+    assert doc["notes"] == ["example note"]   # no input has any data here: reasons stay in the candidates
+
+
+def test_json_constraints_binding_and_notes(tmp_path):
+    from barcoach.benchmark import top_findings
+    from tests.test_constraints import _bench
+
+    b = _bench(tmp_path, {"energy_excess_pct": 100.0, "idle_army_share": None})
+    a = Analysis(game_id="me", match_info=dict(INFO), my_team=1, my_role="FRONT", position={"spot": "geo"},
+                 won=True, cohorts=[(b, top_findings(b))], notes=["n0"])
+    doc = json.loads(to_json(a))
+    assert [c["binding"] for c in doc["constraints"]["checkpoints"]] == [None, None, None]
+    assert doc["notes"][0] == "n0" and "idle_army_share has no value" in doc["notes"][1]
+    b = _bench(tmp_path, {"energy_excess_pct": 100.0})
+    a.cohorts = [(b, [])]
+    doc = json.loads(to_json(a))
+    assert [c["binding"] for c in doc["constraints"]["checkpoints"]] == ["energy_waste"] * 3
+    assert doc["notes"] == ["n0"]
+
+
+def test_json_constraints_without_spot_cohort(tmp_path):
+    doc = json.loads(to_json(_one_cohort(tmp_path)))
+    assert doc["constraints"]["checkpoints"] == [] and any("no spot cohort" in n for n in doc["notes"])
+
+
+def test_json_playbook_levers(tmp_path):
+    from barcoach.playbook import Lever
+
+    a = _with_playbook(_two_cohorts(tmp_path))
+    assert json.loads(to_json(a))["playbook"]["levers"] == []
+    a.playbook.levers = (Lever("build_power", "Construction Turret by 7:15"),)
+    assert json.loads(to_json(a))["playbook"]["levers"] == [{"constraint": "build_power", "do": "Construction Turret by 7:15"}]
