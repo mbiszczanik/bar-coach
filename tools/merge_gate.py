@@ -28,6 +28,8 @@ REVIEW_LINE = re.compile(
     r"^(?:An independent review was run \([1-9]\d* rounds?(?:, [^)]*)?\)"
     r"|A (?:low-risk|medium-risk) review was run \(1 round\))[^\n]*; accepted findings applied: \d+(?:; reviewed at ([0-9a-f]+))?\.\s*$",
     re.MULTILINE)
+# Any line that starts like a review line, so a malformed one is seen too.
+REVIEW_START = re.compile(r"^[^a-z\n]*an?[^\S\n]+(?:independent|[a-z]+-risk)[^\S\n]+review\b", re.MULTILINE | re.IGNORECASE)
 FAILED = re.compile(r"Round \d of \d failed\.|review was not run", re.IGNORECASE)
 GOOD = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 EDITORS = ("query($o: String!, $n: String!, $p: Int!) { repository(owner: $o, name: $n) { pullRequest(number: $p) {"
@@ -70,14 +72,18 @@ def evaluate(body: str, head: str, files: list[str], checks: list[dict], protect
         seen = [c.get("state") for c in checks if c.get("name") == n]
         if not seen or any(s != "SUCCESS" for s in seen):
             problems.append(f"required check {n} is {', '.join(seen) or 'missing'}")
+    started = len(REVIEW_START.findall(body or ""))
     reviewed = REVIEW_LINE.findall(body or "")  # the commit of each line, "" when it names none
-    if not reviewed or FAILED.search(body or ""):
+    if not started or FAILED.search(body or ""):
         problems.append("review line missing, not run or failed")
-    for sha in reviewed:
-        if not sha:
-            problems.append("review line names no reviewed commit")
-        elif sha != head:  # the full hash: a later commit can share a short one
-            problems.append(f"review line is stale: reviewed at {sha}, the head is {head}")
+    elif started > 1:
+        problems.append("more than one review line")
+    elif not reviewed:
+        problems.append("review line does not parse")
+    elif not reviewed[0]:
+        problems.append("review line names no reviewed commit")
+    elif reviewed[0] != head:  # the full hash: a later commit can share a short one
+        problems.append(f"review line is stale: reviewed at {reviewed[0]}, the head is {head}")
     hit = sorted(f for f in files if is_protected(f, protected))
     if hit:
         problems.append("protected path in the diff: " + ", ".join(hit))

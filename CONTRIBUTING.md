@@ -21,8 +21,9 @@ Follow the Quickstart in [README.md](README.md), then:
 
 Run `mise run check` (personal-data scan, CLI start, tests) inside the project venv, or
 `python tools/check_no_personal_data.py --all` and `python -m pytest -q`. CI runs the same
-checks on every pull request; it must be green before a merge. The checklist widget test runs
-only where `luajit` is on PATH (skipped otherwise); CI installs it.
+checks on every pull request as the `test` job, which must be green before a merge. The `merge-gate`
+job is not required and may be red until the maintainer makes it required. The checklist widget test
+runs only where `luajit` is on PATH (skipped otherwise); CI installs it.
 
 ## Personal data
 
@@ -36,8 +37,8 @@ response. Do not paste player names, user ids or raw match data into issues or p
 - One change per pull request, on a branch, with a short description of what and why.
 - Add or update tests for changed behavior and note user-visible changes under
   `Unreleased` in `CHANGELOG.md`.
-- `test` is the required check. `merge-gate` is for the maintainer and not required: it is red without a review
-  line in the pull request text, or when a protected file such as a workflow changes. You need not act on it.
+- `merge-gate` is for the maintainer: it is red without a review line in the pull request text, or when a
+  protected file such as a workflow changes. You need not act on it.
 - The rules for agents and contributors are in [AGENTS.md](AGENTS.md).
 
 ## Releases

@@ -34,6 +34,17 @@ class MergeGateTests(unittest.TestCase):
             self.assertEqual(run(f"An independent review was run (3 rounds, the third asked by the maintainer: {reason}); "
                                  f"accepted findings applied: 4; reviewed at {HEAD}."), [], reason)
 
+    def test_exactly_one_review_line_that_parses(self):
+        two = ["more than one review line"]
+        for bad in (HIGH[:-1], HIGH.replace(HEAD, "f" * 40)[:-1], "- " + HIGH, "1. " + HIGH, HIGH.replace("An ", "An\u00a0"), "> " + HIGH.upper(), "**An independent review** ran.",
+                    "A high-risk review was run.", LOW.replace("(1 round)", "(2 rounds)")):
+            self.assertEqual(run(HIGH + "\n" + bad), two, bad)
+            self.assertEqual(run(bad + "\r\n\r\n" + HIGH), two, bad)
+            self.assertEqual(run(bad), ["review line does not parse"], bad)
+        self.assertEqual(run(HIGH + "\n" + HIGH), two)
+        self.assertEqual(run(HIGH + "\n" + LOW), two)
+        self.assertEqual(run("The text says that an independent review was planned.\n" + HIGH), [], "a mention inside a sentence")
+
     def test_missing_or_failed_review_blocks(self):
         for body in ("", "An independent review was not run: round 1 of 2 failed.",
                      "A low-risk review was not run: no time.", HIGH.replace("2 rounds", "0 rounds"), HIGH + " Round 2 of 2 failed.",
