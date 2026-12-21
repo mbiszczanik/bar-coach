@@ -1079,3 +1079,10 @@ def test_buildorder_rejects_an_unknown_milestone(monkeypatch, tmp_path):
     with pytest.raises(SystemExit) as exc:
         cli.main(["buildorder", "geo", "--root", str(tmp_path), "--need", "bogus"])
     assert exc.value.code == 2
+
+
+def test_widget_command_is_registered(capsys) -> None:
+    with pytest.raises(SystemExit) as e:
+        cli.main(["widget", "--help"])
+    assert e.value.code == 0
+    assert "--map" in capsys.readouterr().out

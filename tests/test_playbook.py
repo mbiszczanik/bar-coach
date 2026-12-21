@@ -442,3 +442,13 @@ def test_optional_steps_are_never_out_of_order():
 def test_indented_block_recognises_variants():
     text = "```yaml\n  milestones:\n    - id: t1_geo\n  variants:\n    - name: d\n```\n"
     assert [v.name for v in parse_playbook(text, Path("v.md")).variants] == ["d"]
+
+
+def test_fixture_playbook_holds_the_widget_keys() -> None:
+    path = REPO / "tests" / "fixtures" / "playbooks" / "example-map" / "geo.md"
+    pb = parse_playbook(path.read_text(encoding="utf-8"), path)
+    assert pb.map_name == "Example Map"
+    assert pb.spots == ((1200.0, 3400.0), (6800.0, 4100.0))
+    assert [r.at for r in pb.reminders] == ["5:00", "9:00"]
+    assert set(pb.build.openings) == {"veh", "bots"} and not pb.build.plain
+    assert pb.build.openings["bots"]["cor"][0].unit == "cormex"

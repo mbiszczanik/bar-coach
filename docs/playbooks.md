@@ -37,6 +37,36 @@ variants:                   # optional
   - name: eco               # the default: no when/unless, listed last
 ```
 
+Four more top-level keys feed the in-game checklist widget (`python -m barcoach widget`,
+`docs/widget.md`). All are optional; `milestones` stays required, and `analyze` and
+`render` ignore them:
+
+```yaml
+map: Supreme Isthmus v2.1   # exact in-game map name; required when spots is present
+spots:                      # start positions of this spot, from "/luaui barcoach where"
+  - x: 1000
+    z: 2000
+reminders:
+  - at: "6:30"              # m:ss
+    text: 4 T2 extractors, then the advanced geothermal
+build:                      # faction blocks (arm, cor, leg) ...
+  arm:
+    - unit: armnanotc       # must start with its faction key
+      count: 5              # positive integer
+      by: "4:50"            # m:ss, seconds 00 to 59
+```
+
+- `map` is the in-game map name, version included. The folder must be its slug
+  (`Supreme Isthmus v2.1` is `supreme-isthmus-v2-1`); `widget` refuses a playbook with
+  `spots` whose `map` is missing or does not match.
+- `spots` takes finite, non-negative `x` and `z`; record both sides of a mirrored map.
+- `reminders` take a non-empty `text` and an `at` as `m:ss`.
+- `build` holds either faction blocks directly, or opening variants chosen by your
+  first factory, `build.veh.<faction>` and `build.bots.<faction>`; mixing the two is an
+  error. A unit name that is valid but unknown to the game is reported by the widget in
+  the game, not by the parser.
+- Any other key inside `spots`, `reminders` or `build` is an error naming file and line.
+
 Milestone keys: `id`, `stage`, `target_s`, `note`, `optional`, `variant`. Variant keys:
 `name`, `when`, `unless`, `note`. Any other key is an error.
 

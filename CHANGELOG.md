@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `widget` command: generates the checklist widget config (spots, reminders, build order steps) from the playbooks' new `map`, `spots`, `reminders` and `build` keys, so the playbook is the only place the plan is written (`docs/widget.md`, `docs/playbooks.md`).
 - Checklist widget: a `build` order per list and faction shows as a panel that ticks steps as you start units, with the time ahead or behind and one beep per late step; `buildorder <spot> --lua` drafts it (`docs/widget.md`).
 - Checklist widget: a list's `build` can hold a `veh` and a `bots` variant; the first factory you start picks one (`docs/widget.md`).
 

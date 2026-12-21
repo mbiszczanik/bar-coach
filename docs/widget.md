@@ -5,17 +5,35 @@ from your data folder). It shows your own reminders at set game times, for examp
 "5:00 Keep 400 metal banked", and a warning when your energy storage is full. It only
 reads your team's resources and the game clock and gives no orders.
 
-The widget is shared; the reminders are yours. They live in a config file in your BAR
-data folder, not in this repository.
+The widget is shared; the reminders are yours. They live in your playbooks
+(`playbooks/<map-slug>/<spot-slug>.md`, keys `map`, `spots`, `reminders` and `build`; see
+`docs/playbooks.md`), and `python -m barcoach widget` generates the config file from them.
+You edit the playbook, never the config.
+
+## Generate the config
+
+```
+python -m barcoach widget [--map M] [--out FILE]
+```
+
+It writes `build/barcoach_checklist.lua` (or `--out`), a complete config: `spots` per map,
+one list per playbook that has `reminders` or `build` (named after the spot, or
+`<map-slug>-<spot>` where two maps share a spot), and the settings at their defaults.
+`--out` replaces the whole file, settings included, and a failed write keeps the old
+file. `--map` takes the in-game map name or the folder slug and exports that map only.
+`position`, used on a map without `spots`, is the first list. The command exits 6 when no
+playbook has any of the keys and 7 when a playbook is malformed; it writes no file then.
+It never touches your BAR data folder: you copy the file there yourself (step 3 below).
 
 ## Install
 
 1. Find your BAR data folder: the `data` folder inside the BAR install folder, the one
    that holds `LuaUI/Config/BYAR.lua` (the game creates it on first start).
 2. Copy `widgets/barcoach_checklist.lua` to `<data folder>/LuaUI/Widgets/`.
-3. Copy `widgets/barcoach_checklist.config.example.lua` to
-   `<data folder>/LuaUI/Config/barcoach_checklist.lua` and replace the example lists
-   with your own, at most three reminders per list.
+3. Generate the config (see above) and copy `build/barcoach_checklist.lua` to
+   `<data folder>/LuaUI/Config/barcoach_checklist.lua`. To write one by hand instead,
+   copy `widgets/barcoach_checklist.config.example.lua` there and replace the example
+   lists with your own, at most three reminders per list.
 4. Start a skirmish against AI, press F11 and enable "bar-coach checklist". The console
    prints which list it loaded, or that the config file is missing.
 
@@ -62,9 +80,11 @@ front = {
   a unit an ally gives you counts too.
 - When the current step's time passes unfinished, one short beep plays, once per step. A
   step that is already late when it becomes current does not beep.
-- `python -m barcoach buildorder <spot> --lua` prints a draft from the top quartile's
-  opening on that position. Paste it under `build` of the list named after the spot
-  (`front`, `geo`, `second-front`), then edit it to your own plan.
+- With the generated config, write the steps under `build` in the playbook; `widget`
+  turns them into the blocks below. `python -m barcoach buildorder <spot> --lua` still
+  prints a draft from the top quartile's opening on that position, as a manual aid for a
+  hand-written config: paste it under `build` of the list named after the spot, then edit
+  it to your own plan.
 - A position you can open in two ways can hold one build order per opening, and your first
   factory picks it: a Bot Lab selects `bots`, a Vehicle Plant selects `veh`.
 
