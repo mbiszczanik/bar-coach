@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows
 
 - Checklist widget: a `build` order per list and faction shows as a panel that ticks steps as you start units, with the time ahead or behind and one beep per late step; `buildorder <spot> --lua` drafts it (`docs/widget.md`).
 - Checklist widget: a list's `build` can hold a `veh` and a `bots` variant; the first factory you start picks one (`docs/widget.md`).
+- `buildorder --opening veh|bots` keeps only teams whose first factory is a Vehicle Plant or a Bot Lab, in the reference and in your matches, so a `--lua` draft carries one clean opening.
 
 ### Changed
 

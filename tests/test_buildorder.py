@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from barcoach.buildorder import (BuildOrder, ItemRow, Summary, UnitCounts, build_sequence, render_lua, summarize,
-                                 team_faction)
+                                 team_faction, team_opening, to_json, render_text)
 from barcoach.events import MatchEvents
 
 DEFS = {   # definition name -> (display name, isCommander)
@@ -16,6 +16,7 @@ DEFS = {   # definition name -> (display name, isCommander)
     "armmex": ("Metal Extractor", False),
     "armwin": ("Wind Turbine", False),
     "armlab": ("Bot Lab", False),
+    "armvp": ("Vehicle Plant", False),
     "cormex": ("Metal Extractor", False),
 }
 DEF_ID = {name: i for i, name in enumerate(DEFS, 1)}
@@ -478,3 +479,88 @@ def test_render_lua_keeps_the_highest_count_of_a_run():
                     {}, {}, rows, [], [], [])
     out = render_lua(bo, today="2026-12-19")
     assert '\t{ unit = "armmex", count = 2, by = "1:03" },' in out and "count = 1" not in out
+
+
+# --- --opening: the first factory the team started ---
+
+VEH = TOP_ARM + [(20.0, "armvp")]
+BOTS = TOP_ARM + [(20.0, "armlab")]
+BOTH_BOTS_FIRST = TOP_ARM + [(20.0, "armlab"), (30.0, "armvp")]
+BOTH_VEH_FIRST = TOP_ARM + [(20.0, "armvp"), (30.0, "armlab")]
+LATE_VEH = TOP_ARM + [(900.0, "armvp")]   # after the default horizon: still a vehicle opening
+
+
+@pytest.fixture
+def openings(tmp_path, user_matches):
+    """Top teams p00 veh, p01 bots, p02 bots then veh, p03 veh then bots, p04 no factory, p05 veh after 15:00;
+    the user's matches m00 veh, m01 bots, m02 no factory."""
+    from barcoach.raw import RawStore
+    from barcoach.store import Store
+    from tests.conftest import MY_USER_ID
+
+    store = Store(tmp_path / "t.db")
+    raw = RawStore(tmp_path / "raw")
+    base = user_matches[0]
+    for i, b in enumerate([VEH, BOTS, BOTH_BOTS_FIRST, BOTH_VEH_FIRST, TOP_ARM, LATE_VEH]):
+        seed(store, raw, base, f"p{i:02d}", f"2031-08-{i + 1:02d}T18:00:00Z",
+             {1: (700 + i, 50.0, "armcom", b, []), 2: (800 + i, 1.0, "armcom", [], [])})
+    for i, b in enumerate([MY_ARM + [(20.0, "armvp")], MY_ARM + [(20.0, "armlab")], MY_ARM]):
+        seed(store, raw, base, f"m{i:02d}", f"2031-09-{i + 1:02d}T18:00:00Z",
+             {1: (MY_USER_ID, 30.0, "armcom", b, []), 2: (900 + i, 5.0, "armcom", [], [])})
+    yield store, raw, base["map"]
+    store.close()
+
+
+def test_team_opening_is_the_first_factory_over_the_whole_match():
+    ev = ev_of({1: ("armcom", BOTH_BOTS_FIRST), 2: ("armcom", BOTH_VEH_FIRST), 3: ("armcom", TOP_ARM),
+                4: ("armcom", LATE_VEH)})
+    assert [team_opening(ev, t) for t in (1, 2, 3, 4)] == ["bots", "veh", None, "veh"]
+
+
+def test_opening_veh_keeps_teams_whose_first_factory_is_a_vehicle_plant(openings):
+    bo = _run(openings, opening="veh")
+    # p00, p03 and p05 (the vehicle plant comes after the horizon); m00
+    assert (bo.opening, bo.reference_n, bo.mine_n) == ("veh", 3, 1)
+    assert bo.skipped["reference"] == {"no_events": 0, "no_faction": 0, "other_faction": 0,
+                                       "no_factory": 1, "other_opening": 2}
+    assert bo.skipped["me"]["no_factory"] == 1 and bo.skipped["me"]["other_opening"] == 1
+
+
+def test_opening_bots_keeps_teams_whose_first_factory_is_a_bot_lab(openings):
+    bo = _run(openings, opening="bots")
+    assert (bo.opening, bo.reference_n, bo.mine_n) == ("bots", 2, 1)   # p01, p02; m01
+    assert bo.skipped["reference"]["other_opening"] == 3
+
+
+def test_opening_leaves_a_team_without_a_factory_out_and_counts_it(openings):
+    bo = _run(openings, opening="veh")
+    assert "1 no Bot Lab or Vehicle Plant" in render_text(bo)
+
+
+def test_opening_too_few_teams_name_the_count_that_fell_short(openings):
+    from barcoach.buildorder import NotEnoughData
+
+    with pytest.raises(NotEnoughData, match=r"only 2 top-quartile arm bots-opening teams .* need 3"):
+        _run(openings, opening="bots", min_reference=3)
+    with pytest.raises(NotEnoughData, match=r"only 1 of your arm veh-opening matches .* need 2"):
+        _run(openings, opening="veh", min_mine=2)
+
+
+def test_opening_is_named_in_text_json_and_lua(openings):
+    import json
+
+    bo = _run(openings, opening="veh")
+    assert "arm, opening veh, until" in render_text(bo)
+    assert json.loads(to_json(bo))["opening"] == "veh"
+    assert "-- buildorder geo on " in render_lua(bo, today="2031-10-01")
+    assert ", arm, opening veh, 3 reference games" in render_lua(bo, today="2031-10-01")
+
+
+def test_without_opening_the_output_is_unchanged(openings):
+    import json
+
+    bo = _run(openings)
+    assert bo.opening is None and bo.reference_n == 6 and bo.mine_n == 3
+    assert "opening" not in json.loads(to_json(bo))
+    assert "opening" not in render_text(bo) and "opening" not in render_lua(bo, today="2031-10-01")
+    assert set(bo.skipped["reference"]) == {"no_events", "no_faction", "other_faction"}

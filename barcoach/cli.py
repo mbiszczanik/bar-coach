@@ -24,7 +24,7 @@ import httpx
 from barcoach import __version__
 from barcoach.benchmark import MatchBenchmark, benchmark_match, top_findings
 from barcoach.buildorder import DEFAULT_LAST as BUILDORDER_LAST
-from barcoach.buildorder import DEFAULT_UNTIL_S, FACTIONS, MAX_UNTIL_S, MIN_MINE, NotEnoughData, run_buildorder
+from barcoach.buildorder import DEFAULT_UNTIL_S, FACTIONS, MAX_UNTIL_S, MIN_MINE, OPENINGS, NotEnoughData, run_buildorder
 from barcoach.buildorder import render_lua as buildorder_lua
 from barcoach.buildorder import render_text as buildorder_text
 from barcoach.buildorder import to_json as buildorder_json
@@ -535,7 +535,8 @@ def cmd_buildorder(args: argparse.Namespace) -> int:
             (map_name,) = maps
         try:
             bo = run_buildorder(store, RawStore(cfg.raw_dir), cfg.user_id, map_name, spot, version=METRICS_VERSION,
-                                until_s=args.until, need=args.need, faction=args.faction, last=args.last)
+                                until_s=args.until, need=args.need, faction=args.faction, opening=args.opening,
+                                last=args.last)
         except NotEnoughData as e:
             print(str(e), file=sys.stderr)
             return 6
@@ -616,6 +617,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="horizon: minutes or m:ss (default 8:00, at most 20:00)")
     bd.add_argument("--need", choices=MILESTONE_IDS, help="keep only top-quartile teams that reached this milestone")
     bd.add_argument("--faction", choices=FACTIONS, help="default: the faction you played most on this position")
+    bd.add_argument("--opening", choices=sorted(OPENINGS),
+                    help="keep only teams whose first factory is a Vehicle Plant (veh) or a Bot Lab (bots)")
     bd.add_argument("--last", type=_positive, default=BUILDORDER_LAST,
                     help=f"your last N matches on the position (default {BUILDORDER_LAST})")
     out = bd.add_mutually_exclusive_group()
