@@ -18,6 +18,22 @@ stdlib parser for exactly this shape -- no PyYAML:
         note: free text     # optional
       - name: eco           # exactly one variant without when/unless: the default, listed last
 
+Besides `milestones:` and `variants:` the block may hold four top-level keys that feed
+the `widget` command (stdlib parser, same shape rules; see docs/playbooks.md):
+
+    map: Supreme Isthmus v2.1     # exact in-game map name; required when `spots` is present
+    spots:                        # start positions of this spot
+      - x: 1000
+        z: 2000
+    reminders:
+      - at: "6:30"                # m:ss
+        text: 4 T2 extractors
+    build:                        # faction blocks, or veh/bots openings holding faction blocks
+      arm:
+        - unit: armnanotc         # starts with its faction key (arm, cor, leg)
+          count: 5                # positive integer
+          by: "4:50"              # m:ss
+
 A comment starts at " #" (space, hash) even inside a quoted value, so a note
 cannot contain one -- an unclosed quote is a PlaybookError. Anything else
 malformed is also a PlaybookError that names the file and, where the parser
@@ -44,6 +60,13 @@ from barcoach.store import MilestoneStat
 ALLOWED_KEYS = frozenset({"id", "stage", "target_s", "note", "optional", "variant"})
 VARIANT_KEYS = frozenset({"name", "when", "unless", "note"})
 DATA_TARGET_MIN_N = 5   # fewer top-cohort teams than this reached the milestone -> no data target
+TOP_KEYS = frozenset({"milestones", "variants", "map", "spots", "reminders", "build"})
+SPOT_KEYS = frozenset({"x", "z"})
+REMINDER_KEYS = frozenset({"at", "text"})
+STEP_KEYS = frozenset({"unit", "count", "by"})
+FACTIONS = ("arm", "cor", "leg")
+OPENINGS = ("veh", "bots")
+CLOCK_RE = re.compile(r"\d{1,2}:[0-5]\d")
 STATUSES = frozenset({"on time", "late", "hit", "missed", "skipped"})   # MilestoneResult.status vocabulary
 
 
@@ -73,10 +96,34 @@ class Variant:
 
 
 @dataclass(frozen=True)
+class Reminder:
+    at: str
+    text: str
+
+
+@dataclass(frozen=True)
+class BuildStep:
+    unit: str
+    count: int
+    by: str
+
+
+@dataclass(frozen=True)
+class Build:
+    """Either faction blocks (`plain`) or opening variants (`openings`); never both."""
+    plain: dict[str, tuple[BuildStep, ...]] = field(default_factory=dict)
+    openings: dict[str, dict[str, tuple[BuildStep, ...]]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Playbook:
     path: Path
     items: tuple[PlaybookItem, ...]
     variants: tuple[Variant, ...] = ()
+    map_name: str | None = None
+    spots: tuple[tuple[float, float], ...] = ()
+    reminders: tuple[Reminder, ...] = ()
+    build: Build | None = None
 
 
 def select_variant(pb: Playbook, reached) -> Variant | None:
@@ -110,6 +157,11 @@ def load_playbook(root: Path, map_name: str, spot: str) -> Playbook | None:
     path = playbook_path(root, map_name, spot)
     if not path.exists():
         return None
+    return load_text_playbook(path)
+
+
+def load_text_playbook(path: Path) -> Playbook:
+    """Read and parse one playbook file; PlaybookError for malformed content or a non-UTF-8 file."""
     try:
         text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as e:
@@ -162,31 +214,55 @@ def parse_playbook(text: str, path: Path) -> Playbook:
 
     raw_items: list[tuple[int, dict[str, str]]] = []
     raw_variants: list[tuple[int, dict[str, str]]] = []
-    section: str | None = None          # None (before the header) | "milestones" | "variants"
+    extra: dict[str, list[tuple[int, int, str]]] = {"spots": [], "reminders": [], "build": []}
+    top_line: dict[str, int] = {}
+    map_name: str | None = None
+    section: str | None = None          # None (before the first key) | one of TOP_KEYS
     header_line: int | None = None
     variants_line: int | None = None
-    header_indent = 0
+    header_indent: int | None = None
     current: dict[str, str] | None = None
     for i in range(start + 1, end):
         lineno = i + 1
         body = lines[i].split(" #", 1)[0].rstrip()
         if not body.strip() or body.lstrip().startswith("#"):
             continue
-        if section is None:
-            if body.strip() != "milestones:":
-                raise err("expected 'milestones:'", lineno)
-            section, header_line = "milestones", lineno
-            header_indent = len(body) - len(body.lstrip())
-            continue
         stripped = body.lstrip()
-        indented = body[:1].isspace()
-        # `variants:` sits at the same indentation as `milestones:` (a block may be indented as a whole)
-        if section == "milestones" and stripped == "variants:" and len(body) - len(stripped) == header_indent:
-            section, variants_line, current = "variants", lineno, None
+        indent = len(body) - len(stripped)
+        if header_indent is None:
+            header_indent = indent
+        # Top-level keys sit at the indentation of the first key (a block may be indented as a whole).
+        key, sep, value = stripped.partition(":")
+        key = key.strip()
+        if (indent == header_indent and not stripped.startswith("- ") and sep and key in TOP_KEYS
+                and key not in top_line and (key != "variants" or "milestones" in top_line)):
+            value = _unquote(value.strip(), lambda m, lineno=lineno: err(m, lineno))
+            if key == "map":
+                if not value:
+                    raise err("map needs the in-game map name after the colon", lineno)
+                map_name = value
+            elif value:
+                raise err(f"{key}: nothing may follow the colon", lineno)
+            section, current = key, None
+            top_line[key] = lineno
+            if key == "milestones":
+                header_line = lineno
+            elif key == "variants":
+                variants_line = lineno
+            continue
+        if section is None:
+            raise err("expected 'milestones:'", lineno)
+        if section == "map":
+            raise err("unexpected line after 'map:'", lineno)
+        if section in extra:
+            if indent <= header_indent and not stripped.startswith("- "):
+                raise err(f"unknown key {key!r} (allowed: {', '.join(sorted(TOP_KEYS))})", lineno)
+            extra[section].append((lineno, indent, stripped))
             continue
         target, keys, first = (
             (raw_items, ALLOWED_KEYS, "id") if section == "milestones" else (raw_variants, VARIANT_KEYS, "name")
         )
+        indented = body[:1].isspace()
         if stripped.startswith("- "):
             current = {}
             target.append((lineno, current))
@@ -202,9 +278,9 @@ def parse_playbook(text: str, path: Path) -> Playbook:
         if key in current:
             raise err(f"duplicate key {key!r}", lineno)
         current[key] = value
-    if section is None or not raw_items:
+    if "milestones" not in top_line or not raw_items:
         raise err("no milestones listed", header_line or start + 1)
-    if section == "variants" and not raw_variants:
+    if "variants" in top_line and not raw_variants:
         raise err("no variants listed", variants_line)
 
     def id_list(raw: dict[str, str], key: str, lineno: int) -> tuple[str, ...]:
@@ -293,12 +369,165 @@ def parse_playbook(text: str, path: Path) -> Playbook:
             id=mid, stage=stage, target_s=target,
             note=raw.get("note") or None, optional=optional_raw == "true", variants=item_variants,
         ))
-    pb = Playbook(path=path, items=tuple(items), variants=tuple(variants))
+    pb = Playbook(
+        path=path, items=tuple(items), variants=tuple(variants), map_name=map_name,
+        spots=_parse_spots(extra["spots"], err), reminders=_parse_reminders(extra["reminders"], err),
+        build=_parse_build(extra["build"], err) if "build" in top_line else None,
+    )
+    if "build" in top_line and not (pb.build.plain or pb.build.openings):
+        raise err("no build steps listed", top_line["build"])
     for v in pb.variants:
         if not variant_items(pb, v):
             raise item_err(f"variant {v.name!r} has no milestones (no shared item and none listing it)",
                            variant_line[v.name])
     return pb
+
+
+def _split(text: str, lineno: int, err) -> tuple[str, str]:
+    key, sep, value = text.partition(":")
+    key = key.strip()
+    if not sep or not key:
+        raise err("expected 'key: value'", lineno)
+    return key, _unquote(value.strip(), lambda m: err(m, lineno))
+
+
+def _items(lines, keys, first: str, err) -> list[tuple[int, dict[str, str]]]:
+    """Group `- key: value` items with their indented continuation lines."""
+    out: list[tuple[int, dict[str, str]]] = []
+    cur: dict[str, str] | None = None
+    for lineno, _indent, text in lines:
+        if text.startswith("- "):
+            cur = {}
+            out.append((lineno, cur))
+            text = text[2:].strip()
+        elif cur is None:
+            raise err(f"expected '- {first}: ...'", lineno)
+        key, value = _split(text, lineno, err)
+        if key not in keys:
+            raise err(f"unknown key {key!r} (allowed: {', '.join(sorted(keys))})", lineno)
+        if key in cur:
+            raise err(f"duplicate key {key!r}", lineno)
+        cur[key] = value
+    return out
+
+
+def _parse_spots(lines, err) -> tuple[tuple[float, float], ...]:
+    spots = []
+    for lineno, raw in _items(lines, SPOT_KEYS, "x", err):
+        coords = []
+        for k in ("x", "z"):
+            if k not in raw:
+                raise err(f"spot is missing '{k}'", lineno)
+            try:
+                if "_" in raw[k]:
+                    raise ValueError
+                v = float(raw[k])
+            except ValueError:
+                raise err(f"{k} must be a finite, non-negative number, got {raw[k]!r}", lineno) from None
+            if not math.isfinite(v) or v < 0:
+                raise err(f"{k} must be a finite, non-negative number, got {raw[k]!r}", lineno)
+            coords.append(v)
+        spots.append((coords[0], coords[1]))
+    return tuple(spots)
+
+
+def _parse_reminders(lines, err) -> tuple[Reminder, ...]:
+    out = []
+    for lineno, raw in _items(lines, REMINDER_KEYS, "at", err):
+        for k in ("at", "text"):
+            if not raw.get(k):
+                raise err(f"reminder needs a non-empty '{k}'", lineno)
+        if not CLOCK_RE.fullmatch(raw["at"]):
+            raise err(f"at must be m:ss (seconds 00 to 59), got {raw['at']!r}", lineno)
+        out.append(Reminder(at=raw["at"], text=raw["text"]))
+    return tuple(out)
+
+
+def _parse_build(lines, err) -> Build:
+    plain: dict[str, list[BuildStep]] = {}
+    openings: dict[str, dict[str, list[BuildStep]]] = {}
+    block_line: dict[tuple[str, ...], int] = {}
+    stack: list[tuple[int, str]] = []          # (indent, key) of the open block keys
+    cur: tuple[int, dict[str, str]] | None = None
+
+    def finish() -> None:
+        if cur is None:
+            return
+        lineno, raw = cur
+        faction = stack[-1][1]
+        for k in ("unit", "count", "by"):
+            if not raw.get(k):
+                raise err(f"build step needs a non-empty '{k}'", lineno)
+        unit = raw["unit"]
+        if not unit.startswith(faction) or unit == faction:
+            raise err(f"unit {unit!r} must start with its faction key {faction!r}", lineno)
+        if not re.fullmatch(r"\d+", raw["count"]) or int(raw["count"]) < 1:
+            raise err(f"count must be a positive integer, got {raw['count']!r}", lineno)
+        if not CLOCK_RE.fullmatch(raw["by"]):
+            raise err(f"by must be m:ss (seconds 00 to 59), got {raw['by']!r}", lineno)
+        target = plain[faction] if len(stack) == 1 else openings[stack[0][1]][faction]
+        target.append(BuildStep(unit=unit, count=int(raw["count"]), by=raw["by"]))
+
+    for lineno, indent, text in lines:
+        if text.startswith("- "):
+            finish()
+            if not stack or stack[-1][1] not in FACTIONS:
+                raise err("a build step must sit under a faction key (arm, cor, leg)", lineno)
+            cur = (lineno, {})
+            text = text[2:].strip()
+        else:
+            key, value = _split(text, lineno, err)
+            if not value:                       # a block key
+                finish()
+                cur = None
+                while stack and stack[-1][0] >= indent:
+                    stack.pop()
+                if len(stack) == 0:
+                    if key in OPENINGS:
+                        if plain:
+                            raise err("build mixes opening variants (veh, bots) with faction blocks", lineno)
+                        if key in openings:
+                            raise err(f"duplicate key {key!r}", lineno)
+                        openings[key] = {}
+                    elif key in FACTIONS:
+                        if openings:
+                            raise err("build mixes opening variants (veh, bots) with faction blocks", lineno)
+                        if key in plain:
+                            raise err(f"duplicate key {key!r}", lineno)
+                        plain[key] = []
+                    else:
+                        raise err(f"unknown build key {key!r}: an opening key must be veh or bots, "
+                                  f"a faction key arm, cor or leg", lineno)
+                    block_line[(key,)] = lineno
+                elif len(stack) == 1 and stack[0][1] in OPENINGS:
+                    if key not in FACTIONS:
+                        raise err(f"unknown key {key!r} under {stack[0][1]!r}: expected arm, cor or leg", lineno)
+                    if key in openings[stack[0][1]]:
+                        raise err(f"duplicate key {key!r}", lineno)
+                    openings[stack[0][1]][key] = []
+                    block_line[(stack[0][1], key)] = lineno
+                else:
+                    raise err(f"unexpected key {key!r}: a faction block holds '- unit:' steps only", lineno)
+                stack.append((indent, key))
+                continue
+            if cur is None:
+                raise err("expected '- unit: ...'", lineno)
+        key, value = _split(text, lineno, err)
+        if key not in STEP_KEYS:
+            raise err(f"unknown key {key!r} (allowed: {', '.join(sorted(STEP_KEYS))})", lineno)
+        if key in cur[1]:
+            raise err(f"duplicate key {key!r}", lineno)
+        cur[1][key] = value
+    finish()
+    for path, line in block_line.items():
+        steps = plain[path[0]] if len(path) == 1 and path[0] in plain else (
+            openings[path[0]].get(path[-1]) if len(path) == 2 else None)
+        if steps is not None and not steps:
+            raise err(f"{'.'.join(path)}: no build steps listed", line)
+    return Build(
+        plain={k: tuple(v) for k, v in plain.items()},
+        openings={o: {f: tuple(v) for f, v in d.items()} for o, d in openings.items()},
+    )
 
 
 @dataclass(frozen=True)

@@ -49,6 +49,7 @@ skipped without it; CI installs it.
 - `explore [--map M] [--spot S]`: which metrics track skill on each map position; stores the verdicts.
 - `trends [--json]`: recurring weaknesses and strengths per position; updates `state/player-model.md`.
 - `render [--out FILE]`: every playbook with its numbers as one local HTML page (`build/playbooks.html`).
+- `widget [--map M] [--out FILE]`: the checklist widget config, generated from the playbooks (`build/barcoach_checklist.lua`).
 - `buildorder <spot> [--json]`: the player's opening against the top quartile on one position (reads `data/raw`).
 
 ## Data layout

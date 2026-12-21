@@ -4,9 +4,9 @@ Exit codes: 0 ok; 1 resolve-user found nothing; 2 configuration error;
 3 sync finished but some event fetches failed (see the printed errors);
 4 API/network error; 5 API payload shape changed / metric computation failed /
 import-raw had failures; 6 match not found / not analysable / nothing to explore /
-nothing to trend / nothing to render (nothing computed, no playbooks) / too little
+nothing to trend / nothing to render (nothing computed, no playbooks) / nothing to export (widget) / too little
 build-order data; 7 player model not written (malformed markers or write error) or
-a playbook is malformed or not UTF-8 (render); 130 interrupted.
+a playbook is malformed or not UTF-8, or cannot be exported (render, widget); 130 interrupted.
 """
 
 from __future__ import annotations
@@ -471,6 +471,33 @@ def cmd_render(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_widget(args: argparse.Namespace) -> int:
+    """The checklist widget config, generated from the playbooks (no user id, no database)."""
+    from barcoach.widget import WidgetError, build_config, collect, write_atomic
+
+    root = Path(args.root) if args.root else Path(__file__).resolve().parent.parent
+    out = Path(args.out) if args.out else root / "build" / "barcoach_checklist.lua"
+    try:
+        entries = collect(root / "playbooks", args.map)
+    except (PlaybookError, WidgetError) as e:
+        print(str(e), file=sys.stderr)
+        return 7
+    except ValueError:
+        print(f"--map {args.map!r} names no map", file=sys.stderr)
+        return 6
+    if not entries:
+        print(f"no playbook under {root / 'playbooks'} has reminders, build or spots"
+              f"{' for ' + args.map if args.map else ''}; see docs/playbooks.md", file=sys.stderr)
+        return 6
+    try:
+        write_atomic(out, build_config(entries))
+    except OSError as e:
+        print(f"cannot write {out}: {e}", file=sys.stderr)
+        return 7
+    print(out)
+    return 0
+
+
 def cmd_trends(args: argparse.Namespace) -> int:
     try:
         cfg = Config.from_env(root=Path(args.root) if args.root else None)
@@ -607,6 +634,12 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--root", help="repo root (defaults to this checkout)")
     rd.add_argument("--out", help="output file (default: build/playbooks.html under the repo root)")
     rd.set_defaults(func=cmd_render)
+
+    wd = sub.add_parser("widget", help="the checklist widget config, generated from the playbooks (build/barcoach_checklist.lua)")
+    wd.add_argument("--root", help="repo root (defaults to this checkout)")
+    wd.add_argument("--map", help="export this map only: the in-game map name or the playbook folder slug")
+    wd.add_argument("--out", help="output file, replaced whole (default: build/barcoach_checklist.lua under the repo root)")
+    wd.set_defaults(func=cmd_widget)
 
     bd = sub.add_parser("buildorder", help="your opening build order against the top quartile on one position (reads data/raw)")
     bd.add_argument("spot", help="position label (case-insensitive, e.g. geo)")
