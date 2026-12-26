@@ -25,7 +25,9 @@ game shows them. Below, "the user" is the player being coached.
    Add `--need t2_con_received` on Geo when the user asks about the line
    where tech sends them a T2 constructor; `--until <m:ss>` for a shorter or longer opening (default 8:00,
    at most 20:00); `--faction cor|arm|leg` for a faction other than the one
-   they play most there. It takes about 20 s: it reads the replays.
+   they play most there; `--opening veh|bots` to keep only teams whose first
+   factory is a Vehicle Plant or a Bot Lab (when the top quartile splits between
+   the two, compare one opening at a time). It takes about 20 s: it reads the replays.
 
    - Exit 2: `BARCOACH_USER_ID` missing or invalid, or a bad argument --
      show stderr verbatim and stop.
@@ -36,7 +38,7 @@ game shows them. Below, "the user" is the player being coached.
      of the user's there -- say so, stop. "no player with a skill ...": no
      reference on that position -- say so, stop. "only N top-quartile ..." or
      "only N of your ...": too little data for this filter -- say so and
-     suggest dropping `--need` or another `--faction`; stop. Any other
+     suggest dropping `--need` or `--opening`, or another `--faction`; stop. Any other
      exit-6 message: show it and stop.
    - Any other non-zero exit: show stderr verbatim and stop.
 
@@ -92,7 +94,8 @@ game shows them. Below, "the user" is the player being coached.
    everything committed is English.
 
 7. The user may ask for the build order in the in-game checklist panel. Run
-   `python -m barcoach buildorder <spot> --lua` (same options as above) and
+   `python -m barcoach buildorder <spot> --lua` (same options as above; one `--opening veh` and one `--opening bots` run give the
+   widget's two variants) and
    give them its output to paste into their BAR config
    (`LuaUI/Config/barcoach_checklist.lua`) under `lists.<spot>.build`, then to
    edit it to their own plan. Never write into their BAR data folder yourself.

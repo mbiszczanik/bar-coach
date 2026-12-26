@@ -34,6 +34,11 @@ DEFAULT_LAST = 40      # the user's last N matches on the position (the trends w
 DEFAULT_UNTIL_S = 480  # 8:00
 MAX_UNTIL_S = 1200     # 20:00
 
+OPENINGS = {   # --opening value -> the factories that make it the team's first one
+    "veh": ("armvp", "corvp", "legvp"),
+    "bots": ("armlab", "corlab", "leglab"),
+}
+
 Build = tuple[float, str]   # (start second, definition name)
 Key = tuple[str, int]   # (game_id, team_id)
 
@@ -46,6 +51,17 @@ def team_faction(ev: MatchEvents, team: int) -> str | None:
         if d["isCommander"]:
             prefix = d["definitionName"][:3]
             return prefix if prefix in FACTIONS else None
+    return None
+
+
+def team_opening(ev: MatchEvents, team: int) -> str | None:
+    """`veh` or `bots` from the first Vehicle Plant or Bot Lab the team started, over the whole
+    match (not cut at `until`); None when it started neither."""
+    for e in ev.created.get(team, []):   # ascending frame
+        name = definition(ev, e["definitionID"])["definitionName"]
+        for opening, factories in OPENINGS.items():
+            if name in factories:
+                return opening
     return None
 
 
@@ -195,16 +211,17 @@ class BuildOrder:
     reference_players: int    # distinct user ids among the kept reference teams
     top_player_share: float   # the largest such user's share of reference_n
     mine_n: int
-    skipped: dict[str, dict[str, int]]   # "reference" / "me" -> {"no_events", "no_faction", "other_faction"}
+    skipped: dict[str, dict[str, int]]   # "reference" / "me" -> {"no_events", "no_faction", "other_faction"}; with an opening filter also "no_factory", "other_opening"
     ended_early: dict[str, int]          # "reference" / "me" -> kept teams whose match ended before `until_s`
     consensus: list[ItemRow]
     only_me: list[ItemRow]
     deviations: list[ItemRow]
     counts: list[UnitCounts]
+    opening: str | None = None      # "veh" / "bots": only teams whose first factory is that one; None: no filter
 
 
-def _extract(raw: RawStore, keys: list[Key], until_s: int) -> tuple[dict[Key, tuple[str | None, list[Build], float]], dict[str, str]]:
-    """(faction, build sequence) for every team whose match has an events file, plus definition ->
+def _extract(raw: RawStore, keys: list[Key], until_s: int) -> tuple[dict[Key, tuple[str | None, list[Build], float, str | None]], dict[str, str]]:
+    """(faction, build sequence, end second, opening) for every team whose match has an events file, plus definition ->
     display name. Each match is read once and dropped before the next (a parsed match is large).
 
     A raw file that fails to parse (row-level drift, corrupt JSON, a
@@ -214,7 +231,7 @@ def _extract(raw: RawStore, keys: list[Key], until_s: int) -> tuple[dict[Key, tu
     by_game: dict[str, set[int]] = {}
     for g, t in keys:
         by_game.setdefault(g, set()).add(t)
-    teams: dict[Key, tuple[str | None, list[Build], float]] = {}
+    teams: dict[Key, tuple[str | None, list[Build], float, str | None]] = {}
     names: dict[str, str] = {}
     for g in sorted(by_game):
         if not raw.has_events(g):
@@ -227,7 +244,8 @@ def _extract(raw: RawStore, keys: list[Key], until_s: int) -> tuple[dict[Key, tu
                     raise SchemaError(f"events {g}: definition {d.get('definitionName')!r} has no name")
                 names[d["definitionName"]] = name
             for t in sorted(by_game[g]):
-                teams[(g, t)] = (team_faction(ev, t), build_sequence(ev, t, until_s), ev.duration_frames / FPS)
+                teams[(g, t)] = (team_faction(ev, t), build_sequence(ev, t, until_s), ev.duration_frames / FPS,
+                                 team_opening(ev, t))
         except SchemaError:
             raise
         except (KeyError, TypeError, ValueError, OSError) as e:
@@ -235,23 +253,29 @@ def _extract(raw: RawStore, keys: list[Key], until_s: int) -> tuple[dict[Key, tu
     return teams, names
 
 
-def _group(keys: list[Key], teams: dict[Key, tuple[str | None, list[Build], float]], faction: str
-           ) -> tuple[list[list[Build]], dict[str, int], list[Key]]:
+def _group(keys: list[Key], teams: dict[Key, tuple[str | None, list[Build], float, str | None]], faction: str,
+           opening: str | None = None) -> tuple[list[list[Build]], dict[str, int], list[Key]]:
     """Sequences of the given faction, the skip counts, and the subset of `keys` kept
     (same order as `seqs`) -- callers that need to know which teams survived
     (e.g. buildorder's player-spread stats) use the third element."""
     seqs: list[list[Build]] = []
     kept: list[Key] = []
     skipped = {"no_events": 0, "no_faction": 0, "other_faction": 0}
+    if opening is not None:
+        skipped |= {"no_factory": 0, "other_opening": 0}
     for k in keys:
         if k not in teams:
             skipped["no_events"] += 1
             continue
-        f, seq, _ = teams[k]
+        f, seq, _, op = teams[k]
         if f is None:
             skipped["no_faction"] += 1
         elif f != faction:
             skipped["other_faction"] += 1
+        elif opening is not None and op is None:
+            skipped["no_factory"] += 1
+        elif opening is not None and op != opening:
+            skipped["other_opening"] += 1
         else:
             seqs.append(seq)
             kept.append(k)
@@ -260,7 +284,7 @@ def _group(keys: list[Key], teams: dict[Key, tuple[str | None, list[Build], floa
 
 def run_buildorder(
     store: Store, raw: RawStore, user_id: int, map_name: str, spot: str, *, version: int,
-    until_s: int = DEFAULT_UNTIL_S, need: str | None = None, faction: str | None = None, last: int = DEFAULT_LAST,
+    until_s: int = DEFAULT_UNTIL_S, need: str | None = None, faction: str | None = None, opening: str | None = None, last: int = DEFAULT_LAST,
     min_reference: int = MIN_REFERENCE, min_mine: int = MIN_MINE,
 ) -> BuildOrder:
     """The top quartile on (map_name, spot) against the user's last `last` matches there (spec section 2).
@@ -283,14 +307,14 @@ def run_buildorder(
         if not played:
             raise NotEnoughData(f"none of your {len(my_keys)} matches on {spot} on {map_name} has events with a commander")
         faction = min(played, key=lambda f: (-played[f], f))
-    ref, ref_skipped, ref_kept = _group(ref_keys, teams, faction)
-    mine, my_skipped, mine_kept = _group(my_keys, teams, faction)
+    ref, ref_skipped, ref_kept = _group(ref_keys, teams, faction, opening)
+    mine, my_skipped, mine_kept = _group(my_keys, teams, faction, opening)
     if len(ref) < min_reference:
         reached = f" that reached {need}" if need else ""
-        raise NotEnoughData(f"only {len(ref)} top-quartile {faction} teams on {spot} on {map_name}{reached}"
+        raise NotEnoughData(f"only {len(ref)} top-quartile {faction}{_opening_words(opening)} teams on {spot} on {map_name}{reached}"
                             f" -- need {min_reference}")
     if len(mine) < min_mine:
-        raise NotEnoughData(f"only {len(mine)} of your {faction} matches on {spot} on {map_name} -- need {min_mine}")
+        raise NotEnoughData(f"only {len(mine)} of your {faction}{_opening_words(opening)} matches on {spot} on {map_name} -- need {min_mine}")
     player_counts = Counter(ref_user[k] for k in ref_kept)
     reference_players = len(player_counts)
     top_player_share = max(player_counts.values()) / len(ref_kept)
@@ -300,7 +324,11 @@ def run_buildorder(
     ended_early = {"reference": sum(1 for e in ref_end if e < until_s), "me": sum(1 for e in mine_end if e < until_s)}
     return BuildOrder(map_name, spot, faction, until_s, need, cut, last, len(ref), reference_players,
                       top_player_share, len(mine), {"reference": ref_skipped, "me": my_skipped}, ended_early,
-                      s.consensus, s.only_me, s.deviations, s.counts)
+                      s.consensus, s.only_me, s.deviations, s.counts, opening)
+
+
+def _opening_words(opening: str | None) -> str:
+    return f" {opening}-opening" if opening else ""
 
 
 def _clock(s: float | None) -> str:
@@ -322,13 +350,17 @@ def _row(r: ItemRow) -> str:
 
 
 def _skipped(d: dict[str, int]) -> str:
-    return f"{d['other_faction']} other faction, {d['no_faction']} no faction, {d['no_events']} no events"
+    out = f"{d['other_faction']} other faction, {d['no_faction']} no faction, {d['no_events']} no events"
+    if "no_factory" in d:
+        out += f", {d['no_factory']} no Bot Lab or Vehicle Plant, {d['other_opening']} other opening"
+    return out
 
 
 def render_text(bo: BuildOrder) -> str:
     reached = f", reached {bo.need}" if bo.need else ""
+    opening = f", opening {bo.opening}" if bo.opening else ""
     lines = [
-        f"Build order -- {bo.map_name} / {bo.spot}, {bo.faction}, until {_clock(bo.until_s)}",
+        f"Build order -- {bo.map_name} / {bo.spot}, {bo.faction}{opening}, until {_clock(bo.until_s)}",
         f"reference: top quartile (skill >= {bo.skill_cut:.1f}){reached}: {bo.reference_n} teams, "
         f"{bo.reference_players} players, largest one {pct100(bo.top_player_share)}%"
         f" (skipped {_skipped(bo.skipped['reference'])})",
@@ -365,7 +397,8 @@ def render_lua(bo: BuildOrder, *, today: str) -> str:
                 steps[-1] = r
         else:
             steps.append(r)
-    head = re.sub(r"[\r\n]+", " ", f"{bo.spot} on {bo.map_name}, {bo.faction}")
+    head = re.sub(r"[\r\n]+", " ", f"{bo.spot} on {bo.map_name}, {bo.faction}"
+                  + (f", opening {bo.opening}" if bo.opening else ""))
     lines = [f"-- buildorder {head}, {bo.reference_n} reference games, {today}",
              f"-- paste into lists.{bo.spot}.build",
              f"{bo.faction} = {{"]
@@ -375,4 +408,7 @@ def render_lua(bo: BuildOrder, *, today: str) -> str:
 
 
 def to_json(bo: BuildOrder) -> str:
-    return json.dumps(asdict(bo), indent=2)
+    doc = asdict(bo)
+    if bo.opening is None:
+        del doc["opening"]   # the output without --opening stays as it was
+    return json.dumps(doc, indent=2)
