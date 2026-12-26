@@ -53,4 +53,9 @@ variants:
     when: t2_lab
     unless: t2_con_received
   - name: eco
+levers:
+  - constraint: build_power
+    do: Add Construction Turrets on assist of the T2 lab
+  - constraint: metal_income
+    do: Build two more metal extractors before the T2 lab
 ```
