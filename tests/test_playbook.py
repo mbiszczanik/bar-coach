@@ -442,3 +442,53 @@ def test_optional_steps_are_never_out_of_order():
 def test_indented_block_recognises_variants():
     text = "```yaml\n  milestones:\n    - id: t1_geo\n  variants:\n    - name: d\n```\n"
     assert [v.name for v in parse_playbook(text, Path("v.md")).variants] == ["d"]
+
+
+# -- levers --------------------------------------------------------------------
+
+LEVERS = """```yaml
+milestones:
+  - id: t1_geo
+variants:
+  - name: eco
+levers:
+  - constraint: build_power
+    do: Construction Turret 7 by 7:15, all on assist of the T2 plant
+  - constraint: idle_army
+    do: "Rally the army to the front lane"
+```
+"""
+
+
+def test_parse_levers():
+    pb = parse_playbook(LEVERS, Path("l.md"))
+    assert [(l.constraint, l.do) for l in pb.levers] == [
+        ("build_power", "Construction Turret 7 by 7:15, all on assist of the T2 plant"),
+        ("idle_army", "Rally the army to the front lane"),
+    ]
+    assert parse_playbook("```yaml\nmilestones:\n  - id: t1_geo\n```\n", Path("l.md")).levers == ()
+    no_variants = "```yaml\nmilestones:\n  - id: t1_geo\nlevers:\n  - constraint: metal_income\n    do: more mexes\n```\n"
+    assert parse_playbook(no_variants, Path("l.md")).levers[0].constraint == "metal_income"
+
+
+def test_lever_with_unknown_constraint_names_file_and_line():
+    text = LEVERS.replace("constraint: build_power", "constraint: army_size", 1)
+    with pytest.raises(PlaybookError, match="not one of") as e:
+        parse_playbook(text, Path("l.md"))
+    assert "l.md, item at line 7" in str(e.value) and "army_size" in str(e.value)
+
+
+def test_lever_needs_constraint_and_do_and_known_keys():
+    for text, msg in [
+        (LEVERS.replace("    do: Construction Turret 7 by 7:15, all on assist of the T2 plant\n", ""), "missing 'do'"),
+        (LEVERS.replace("constraint: idle_army", "do: x\n    foo: idle_army", 1).replace("    do: \"Rally", "    z: \"Rally"), "unknown key"),
+        ("```yaml\nmilestones:\n  - id: t1_geo\nlevers:\n```\n", "no levers listed"),
+        ("```yaml\nmilestones:\n  - id: t1_geo\nlevers:\n  - do: x\n```\n", "missing 'constraint'"),
+    ]:
+        with pytest.raises(PlaybookError, match=msg):
+            parse_playbook(text, Path("l.md"))
+
+
+def test_fixture_geo_playbook_has_levers():
+    pb = load_playbook(FIXTURE_PLAYBOOKS, "Example Map", "geo")
+    assert {l.constraint for l in pb.levers} == {"build_power", "metal_income"}

@@ -304,6 +304,7 @@ def _playbook_for(
     return PlaybookReport(
         path=pb.path.relative_to(cfg.playbooks_dir.parent).as_posix(),
         results=evaluate(pb, mine, stats, variant),
+        levers=pb.levers,
         variant=None if variant is None else variant.name,
         variant_note=None if variant is None else variant.note,
         variant_n=None if variant is None else next((s.n_cohort for s in stats.values()), 0),

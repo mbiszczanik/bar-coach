@@ -114,16 +114,29 @@ report does not contain. Below, "the user" is the player being coached.
    judging. `commander_selfd` is a **decision** (recovering metal for the T2
    lab), never a loss.
 
-6. Ask **one** question about what happened in the match at the checkpoint of
+6. Name the match's **bottleneck**: one constraint and one lever, in two or three
+   sentences. In `constraints.checkpoints` take the earliest checkpoint whose
+   `binding` is not null; its name is the bottleneck (one limit caps the result at a
+   time -- do not list the others). Say it in plain words, give its supporting
+   numbers as printed -- the `inputs` of that candidate, each `value` with its `pct`
+   and `n` -- and the checkpoint. Then the fix from the playbook: the entry of
+   `playbook.levers` whose `constraint` equals the binding one, quoted as written
+   (`do`). Without such an entry (or without a playbook), say the playbook has no lever
+   for that constraint and suggest adding one under `levers` (`docs/playbooks.md`);
+   do not invent a fix. When no checkpoint binds, say no single limit stands out and
+   give the reason from `notes` when one is there; name no bottleneck. Quote only
+   numbers that `analyze` printed.
+
+7. Ask **one** question about what happened in the match at the checkpoint of
    the top finding, or about the top playbook deviation when it is stronger
    than the top finding (e.g. "why the T2 lab before you received the
    constructor?"). Wait for the answer before advising.
 
-7. After the answer, give **one** concrete thing to try next game, tied to the
-   data (a build timing, a unit count, a donation timing, a retreat rule). Not
+8. After the answer, give **one** concrete thing to try next game, tied to the
+   data (a build timing, a unit count, a donation timing, a retreat rule; the bottleneck's lever when the playbook has one). Not
    a list.
 
-8. Offer the full table on request: run the same command without `--json` and
+9. Offer the full table on request: run the same command without `--json` and
    paste it verbatim (the table shows one percentile, 0-100, per cohort, in
    the order printed under "pct order"); for per-metric detail use the text
    table (no `--json`), or `--json --rows` when you need a specific row.

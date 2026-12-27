@@ -35,10 +35,13 @@ variants:                   # optional
     unless: t2_con_received # optional comma list: all must be absent
     note: free text         # optional
   - name: eco               # the default: no when/unless, listed last
+levers:                     # optional, after variants
+  - constraint: build_power # required: build_power, metal_income, energy_waste or idle_army
+    do: Construction Turret 7 by 7:15, all on assist of the T2 plant   # required
 ```
 
 Milestone keys: `id`, `stage`, `target_s`, `note`, `optional`, `variant`. Variant keys:
-`name`, `when`, `unless`, `note`. Any other key is an error.
+`name`, `when`, `unless`, `note`. Lever keys: `constraint`, `do`. Any other key is an error.
 
 Rules the parser enforces, each failure naming the file and, where possible, the line:
 
@@ -47,6 +50,10 @@ Rules the parser enforces, each failure naming the file and, where possible, the
 - `target_s` is a finite, non-negative number; `optional` is `true` or `false`.
 - A comment starts at ` #` (space, hash), even inside quotes, so a note cannot
   contain one. One matching pair of quotes around a value is stripped.
+- `levers` is optional and comes after `variants`. Each entry needs a `constraint` and a
+  `do` text; a `constraint` that is not one of the four candidates of `docs/metrics.md`
+  ("Constraints") is an error naming the file and line. A lever is what to change when
+  that limit binds; `analyze` quotes the one matching the match's binding constraint.
 - Exactly one variant has neither `when` nor `unless`, and it is listed last.
 - Files are UTF-8; a leading BOM is tolerated.
 
