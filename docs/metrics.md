@@ -62,6 +62,41 @@ typical), plus the rank, n and the peers' median. Cohorts:
 A team that produced under 500 metal in the window ending at a checkpoint is dropped
 from that checkpoint as AFK or dead. A finding needs at least 3 peers.
 
+## Constraints (analyze)
+
+`analyze` names at most one limit per checkpoint (5:00, 8:00, 12:00), after the theory
+of constraints: one limit caps the result at a time. It reads only the `spot` cohort and
+only `pct`, the share of usable peers the player beats in the metric's direction (higher
+is always better). So a low `pct` on `metal_banked_avg`, `metal_excess_pct`,
+`energy_excess_pct` or `idle_army_share` means a lot of it. The thresholds are named
+constants in `barcoach/constraints.py`; they are a first choice, not tuned against win
+rates.
+
+| Candidate | Fires when (all of) | Inputs |
+|---|---|---|
+| `build_power` | build power is busy: `build_power_used_pct` pct >= 0.60 (`BUILD_POWER_BUSY_MIN_PCT`); and metal piles up: `metal_banked_avg` pct <= 0.40 or `metal_excess_pct` pct <= 0.40 (`METAL_PILES_MAX_PCT`) | `build_power_used_pct`, `metal_banked_avg`, `metal_excess_pct` |
+| `metal_income` | build power waits: `build_power_used_pct` pct <= 0.40 (`BUILD_POWER_IDLE_MAX_PCT`); the bank is small: `metal_banked_avg` pct >= 0.60 (`METAL_BANK_LOW_MIN_PCT`); and income is low: `metal_income_rate` pct <= 0.40 (`METAL_INCOME_LOW_MAX_PCT`) | `build_power_used_pct`, `metal_banked_avg`, `metal_income_rate` |
+| `energy_waste` | `energy_excess_pct` pct <= 0.25 (`ENERGY_WASTE_MAX_PCT`) | `energy_excess_pct` |
+| `idle_army` | `idle_army_share` pct <= 0.25 (`IDLE_ARMY_MAX_PCT`) | `idle_army_share` |
+
+The `build_power` metric (units of build power) is not an input; the candidate is about how busy it is. Every input is listed in
+the JSON with its value, peer median, `n` and `pct`.
+
+Rules:
+
+- An input is usable when the player has a value, the benchmark has a `pct` for it and
+  at least 10 usable spot peers have a value (`CONSTRAINT_MIN_N`).
+- A candidate is undecided when a required input is unusable (for `build_power`, the
+  busy input and both piling-up inputs must not all be unusable). A checkpoint with an
+  undecided candidate has no `binding` candidate, and `notes` gives the first reason
+  (the reasons of all candidates stay in `constraints`). When no input has any data
+  at a checkpoint, `notes` stays silent and `constraints` carries the reasons.
+- Each fired candidate has a strength: the smallest margin, in percentile points, by
+  which its inputs sit inside their thresholds (the larger margin of an "or" pair).
+  The `binding` candidate is the fired one with the greatest strength; equal strengths
+  go to the order `build_power`, `metal_income`, `energy_waste`, `idle_army`.
+- Without a `spot` cohort there are no checkpoints and a note says so.
+
 ## Signal verdicts (explore)
 
 On a symmetric map every position exists once per team, so each match gives one

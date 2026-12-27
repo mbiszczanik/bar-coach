@@ -17,8 +17,11 @@ stdlib parser for exactly this shape -- no PyYAML:
         unless: t2_con_received   # optional comma list: all must be absent
         note: free text     # optional
       - name: eco           # exactly one variant without when/unless: the default, listed last
+    levers:                 # optional section: what to change when a constraint binds
+      - constraint: build_power   # required, one of constraints.CANDIDATES
+        do: free text             # required
 
-Besides `milestones:` and `variants:` the block may hold four top-level keys that feed
+Besides these sections the block may hold four top-level keys that feed
 the `widget` command (stdlib parser, same shape rules; see docs/playbooks.md):
 
     map: Supreme Isthmus v2.1     # exact in-game map name; required when `spots` is present
@@ -54,19 +57,21 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from barcoach.constraints import CANDIDATES
 from barcoach.milestones import MILESTONE_IDS
 from barcoach.store import MilestoneStat
 
+LEVER_KEYS = frozenset({"constraint", "do"})
 ALLOWED_KEYS = frozenset({"id", "stage", "target_s", "note", "optional", "variant"})
 VARIANT_KEYS = frozenset({"name", "when", "unless", "note"})
 DATA_TARGET_MIN_N = 5   # fewer top-cohort teams than this reached the milestone -> no data target
-TOP_KEYS = frozenset({"milestones", "variants", "map", "spots", "reminders", "build"})
+TOP_KEYS = frozenset({"milestones", "variants", "levers", "map", "spots", "reminders", "build"})
 SPOT_KEYS = frozenset({"x", "z"})
 REMINDER_KEYS = frozenset({"at", "text"})
 STEP_KEYS = frozenset({"unit", "count", "by"})
 FACTIONS = ("arm", "cor", "leg")
 OPENINGS = ("veh", "bots")
-CLOCK_RE = re.compile(r"\d{1,2}:[0-5]\d")
+CLOCK_RE = re.compile(r"[0-9]{1,2}:[0-5][0-9]")
 STATUSES = frozenset({"on time", "late", "hit", "missed", "skipped"})   # MilestoneResult.status vocabulary
 
 
@@ -96,6 +101,12 @@ class Variant:
 
 
 @dataclass(frozen=True)
+class Lever:
+    constraint: str     # one of constraints.CANDIDATES
+    do: str
+
+
+@dataclass(frozen=True)
 class Reminder:
     at: str
     text: str
@@ -120,6 +131,7 @@ class Playbook:
     path: Path
     items: tuple[PlaybookItem, ...]
     variants: tuple[Variant, ...] = ()
+    levers: tuple[Lever, ...] = ()
     map_name: str | None = None
     spots: tuple[tuple[float, float], ...] = ()
     reminders: tuple[Reminder, ...] = ()
@@ -214,12 +226,14 @@ def parse_playbook(text: str, path: Path) -> Playbook:
 
     raw_items: list[tuple[int, dict[str, str]]] = []
     raw_variants: list[tuple[int, dict[str, str]]] = []
+    raw_levers: list[tuple[int, dict[str, str]]] = []
     extra: dict[str, list[tuple[int, int, str]]] = {"spots": [], "reminders": [], "build": []}
     top_line: dict[str, int] = {}
     map_name: str | None = None
     section: str | None = None          # None (before the first key) | one of TOP_KEYS
     header_line: int | None = None
     variants_line: int | None = None
+    levers_line: int | None = None
     header_indent: int | None = None
     current: dict[str, str] | None = None
     for i in range(start + 1, end):
@@ -235,7 +249,10 @@ def parse_playbook(text: str, path: Path) -> Playbook:
         key, sep, value = stripped.partition(":")
         key = key.strip()
         if (indent == header_indent and not stripped.startswith("- ") and sep and key in TOP_KEYS
-                and key not in top_line and (key != "variants" or "milestones" in top_line)):
+                and (key not in ("variants", "levers") or "milestones" in top_line)
+                and not (key == "milestones" and key in top_line)):
+            if key in top_line or (key == "variants" and "levers" in top_line):
+                raise err(f"unexpected '{key}:' here (order: milestones, variants, levers; each key once)", lineno)
             value = _unquote(value.strip(), lambda m, lineno=lineno: err(m, lineno))
             if key == "map":
                 if not value:
@@ -249,6 +266,8 @@ def parse_playbook(text: str, path: Path) -> Playbook:
                 header_line = lineno
             elif key == "variants":
                 variants_line = lineno
+            elif key == "levers":
+                levers_line = lineno
             continue
         if section is None:
             raise err("expected 'milestones:'", lineno)
@@ -259,9 +278,11 @@ def parse_playbook(text: str, path: Path) -> Playbook:
                 raise err(f"unknown key {key!r} (allowed: {', '.join(sorted(TOP_KEYS))})", lineno)
             extra[section].append((lineno, indent, stripped))
             continue
-        target, keys, first = (
-            (raw_items, ALLOWED_KEYS, "id") if section == "milestones" else (raw_variants, VARIANT_KEYS, "name")
-        )
+        target, keys, first = {
+            "milestones": (raw_items, ALLOWED_KEYS, "id"),
+            "variants": (raw_variants, VARIANT_KEYS, "name"),
+            "levers": (raw_levers, LEVER_KEYS, "constraint"),
+        }[section]
         indented = body[:1].isspace()
         if stripped.startswith("- "):
             current = {}
@@ -280,8 +301,20 @@ def parse_playbook(text: str, path: Path) -> Playbook:
         current[key] = value
     if "milestones" not in top_line or not raw_items:
         raise err("no milestones listed", header_line or start + 1)
-    if "variants" in top_line and not raw_variants:
+    if variants_line is not None and not raw_variants:
         raise err("no variants listed", variants_line)
+    if levers_line is not None and not raw_levers:
+        raise err("no levers listed", levers_line)
+    levers: list[Lever] = []
+    for lineno, raw in raw_levers:
+        constraint = raw.get("constraint")
+        if constraint not in CANDIDATES:
+            raise item_err(
+                f"lever constraint {constraint!r} is not one of {', '.join(CANDIDATES)}"
+                if constraint else "lever is missing 'constraint'", lineno)
+        if not raw.get("do"):
+            raise item_err("lever is missing 'do'", lineno)
+        levers.append(Lever(constraint=constraint, do=raw["do"]))
 
     def id_list(raw: dict[str, str], key: str, lineno: int) -> tuple[str, ...]:
         if key not in raw:
@@ -370,7 +403,7 @@ def parse_playbook(text: str, path: Path) -> Playbook:
             note=raw.get("note") or None, optional=optional_raw == "true", variants=item_variants,
         ))
     pb = Playbook(
-        path=path, items=tuple(items), variants=tuple(variants), map_name=map_name,
+        path=path, items=tuple(items), variants=tuple(variants), levers=tuple(levers), map_name=map_name,
         spots=_parse_spots(extra["spots"], err), reminders=_parse_reminders(extra["reminders"], err),
         build=_parse_build(extra["build"], err) if "build" in top_line else None,
     )
@@ -461,7 +494,7 @@ def _parse_build(lines, err) -> Build:
         unit = raw["unit"]
         if not unit.startswith(faction) or unit == faction:
             raise err(f"unit {unit!r} must start with its faction key {faction!r}", lineno)
-        if not re.fullmatch(r"\d+", raw["count"]) or int(raw["count"]) < 1:
+        if not re.fullmatch(r"[0-9]+", raw["count"]) or int(raw["count"]) < 1:
             raise err(f"count must be a positive integer, got {raw['count']!r}", lineno)
         if not CLOCK_RE.fullmatch(raw["by"]):
             raise err(f"by must be m:ss (seconds 00 to 59), got {raw['by']!r}", lineno)
@@ -520,9 +553,10 @@ def _parse_build(lines, err) -> Build:
         cur[1][key] = value
     finish()
     for path, line in block_line.items():
-        steps = plain[path[0]] if len(path) == 1 and path[0] in plain else (
-            openings[path[0]].get(path[-1]) if len(path) == 2 else None)
-        if steps is not None and not steps:
+        block = plain[path[0]] if plain else openings[path[0]]
+        if len(path) == 2:
+            block = block[path[1]]
+        if not block:
             raise err(f"{'.'.join(path)}: no build steps listed", line)
     return Build(
         plain={k: tuple(v) for k, v in plain.items()},
@@ -552,6 +586,7 @@ class PlaybookReport:
     variant: str | None = None    # the line the user played, when the playbook has variants
     variant_note: str | None = None
     variant_n: int | None = None  # top-quartile teams on that line (the data targets' cohort)
+    levers: tuple[Lever, ...] = ()   # the playbook's `levers`, for the constraint the match names
 
 
 def evaluate(
