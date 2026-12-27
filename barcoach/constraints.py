@@ -8,8 +8,8 @@ docs/metrics.md ("Constraints"); change them there too.
 
 A percentile here is a BenchRow's `pct`: the share of usable peers the player
 beats in the metric's direction (higher is always better, so a LOW pct on
-`metal_banked_avg`, `metal_excess_pct`, `energy_excess_pct` or `idle_army_share`
-means a HIGH amount of it). The thresholds are not tuned against win rates.
+`metal_banked_avg`, `energy_excess_pct` or `idle_army_share` means a HIGH amount
+of it). The thresholds are not tuned against win rates.
 """
 
 from __future__ import annotations
@@ -25,7 +25,8 @@ CONSTRAINT_MIN_N = 10   # fewer usable spot peers than this at a checkpoint -> t
 # "Busy" / "waiting" build power: pct of build_power_used_pct (higher pct = more of it in use).
 BUILD_POWER_BUSY_MIN_PCT = 0.60
 BUILD_POWER_IDLE_MAX_PCT = 0.40
-# "Metal piles up": pct of metal_banked_avg / metal_excess_pct (direction -1, so low pct = a lot).
+# "Metal piles up": pct of metal_banked_avg (direction -1, so low pct = a lot). Not metal_excess_pct:
+# the engine shares overflow with allies first, so excess is only what no ally could take.
 METAL_PILES_MAX_PCT = 0.40
 # "Low bank": pct of metal_banked_avg (direction -1, so high pct = a small bank).
 METAL_BANK_LOW_MIN_PCT = 0.60
@@ -94,10 +95,10 @@ def _low(pct: float, threshold: float) -> float:
 
 def _candidate(bench: MatchBenchmark, cp: int, name: str) -> Candidate:
     """Margins are how far inside a threshold the percentile sits; a candidate
-    fires when every required margin is >= 0 (and an OR group's best is), and
+    fires when every required margin is >= 0, and
     its strength is the smallest of them."""
     if name == "build_power":
-        metrics = ("build_power_used_pct", "metal_banked_avg", "metal_excess_pct")
+        metrics = ("build_power_used_pct", "metal_banked_avg")
     elif name == "metal_income":
         metrics = ("build_power_used_pct", "metal_banked_avg", "metal_income_rate")
     elif name == "energy_waste":
@@ -108,20 +109,20 @@ def _candidate(bench: MatchBenchmark, cp: int, name: str) -> Candidate:
     inputs = tuple(got[m][0] for m in metrics)
     pct = {m: got[m][0].pct for m in metrics}
 
-    def missing(*required: str, any_of: tuple[str, ...] = ()) -> str | None:
+    def missing(*required: str) -> str | None:
         for m in required:
             if got[m][1]:
                 return got[m][1]
-        if any_of and all(got[m][1] for m in any_of):
-            return got[any_of[0]][1]
         return None
 
     if name == "build_power":
-        reason = missing("build_power_used_pct", any_of=("metal_banked_avg", "metal_excess_pct"))
+        reason = missing("build_power_used_pct", "metal_banked_avg")
         if reason:
             return Candidate(name, None, None, inputs, reason)
-        margins = [_high(pct["build_power_used_pct"], BUILD_POWER_BUSY_MIN_PCT)]
-        margins.append(max(_low(pct[m], METAL_PILES_MAX_PCT) for m in ("metal_banked_avg", "metal_excess_pct") if pct[m] is not None))
+        margins = [
+            _high(pct["build_power_used_pct"], BUILD_POWER_BUSY_MIN_PCT),
+            _low(pct["metal_banked_avg"], METAL_PILES_MAX_PCT),
+        ]
     elif name == "metal_income":
         reason = missing("build_power_used_pct", "metal_banked_avg", "metal_income_rate")
         if reason:

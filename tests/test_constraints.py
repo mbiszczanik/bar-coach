@@ -42,10 +42,17 @@ def _binding(report):
 
 
 def test_build_power_fires_when_busy_with_metal_piling_up(tmp_path):
-    for piles in ({"metal_banked_avg": HI}, {"metal_excess_pct": HI}):
-        r = find_constraints(_bench(tmp_path, {"build_power_used_pct": HI, **piles}))
-        assert _binding(r) == {300: "build_power", 480: "build_power", 720: "build_power"}
-        assert r.notes == []
+    r = find_constraints(_bench(tmp_path, {"build_power_used_pct": HI, "metal_banked_avg": HI}))
+    assert _binding(r) == {300: "build_power", 480: "build_power", 720: "build_power"}
+    assert r.notes == []
+
+
+def test_build_power_ignores_wasted_metal(tmp_path):
+    # In team games excess is only the overflow no ally could take, so it says nothing about build power.
+    r = find_constraints(_bench(tmp_path, {"build_power_used_pct": HI, "metal_excess_pct": HI}))
+    assert set(_binding(r).values()) == {None} and r.notes == []
+    c = r.checkpoints[0].candidates[CANDIDATES.index("build_power")]
+    assert c.fires is False and "metal_excess_pct" not in {i.metric for i in c.inputs}
 
 
 def test_metal_income_fires_when_build_power_waits_for_metal(tmp_path):

@@ -17,7 +17,7 @@ losses or kills.
 |---|---|---|
 | Economy | `metal_produced`, `energy_produced` | cumulative production |
 | | `metal_spent` | cost of non-commander units whose build started by the checkpoint |
-| | `metal_excess_pct`, `energy_excess_pct` | resource wasted to full storage, as a share of production |
+| | `metal_excess_pct`, `energy_excess_pct` | resource wasted to full storage, as a share of production; counted after the engine shared the overflow with allies, so in team games it is only what no ally could take |
 | | `metal_income_rate` | metal produced per second over the last 60 s |
 | | `mex_count` | metal extractors built minus extractors lost |
 | Tempo | `army_value`, `eco_value`, `defense_value`, `total_value` | value snapshots from the extra statistics |
@@ -67,14 +67,14 @@ from that checkpoint as AFK or dead. A finding needs at least 3 peers.
 `analyze` names at most one limit per checkpoint (5:00, 8:00, 12:00), after the theory
 of constraints: one limit caps the result at a time. It reads only the `spot` cohort and
 only `pct`, the share of usable peers the player beats in the metric's direction (higher
-is always better). So a low `pct` on `metal_banked_avg`, `metal_excess_pct`,
-`energy_excess_pct` or `idle_army_share` means a lot of it. The thresholds are named
+is always better). So a low `pct` on `metal_banked_avg`, `energy_excess_pct` or
+`idle_army_share` means a lot of it. The thresholds are named
 constants in `barcoach/constraints.py`; they are a first choice, not tuned against win
 rates.
 
 | Candidate | Fires when (all of) | Inputs |
 |---|---|---|
-| `build_power` | build power is busy: `build_power_used_pct` pct >= 0.60 (`BUILD_POWER_BUSY_MIN_PCT`); and metal piles up: `metal_banked_avg` pct <= 0.40 or `metal_excess_pct` pct <= 0.40 (`METAL_PILES_MAX_PCT`) | `build_power_used_pct`, `metal_banked_avg`, `metal_excess_pct` |
+| `build_power` | build power is busy: `build_power_used_pct` pct >= 0.60 (`BUILD_POWER_BUSY_MIN_PCT`); and metal piles up: `metal_banked_avg` pct <= 0.40 (`METAL_PILES_MAX_PCT`) | `build_power_used_pct`, `metal_banked_avg` |
 | `metal_income` | build power waits: `build_power_used_pct` pct <= 0.40 (`BUILD_POWER_IDLE_MAX_PCT`); the bank is small: `metal_banked_avg` pct >= 0.60 (`METAL_BANK_LOW_MIN_PCT`); and income is low: `metal_income_rate` pct <= 0.40 (`METAL_INCOME_LOW_MAX_PCT`) | `build_power_used_pct`, `metal_banked_avg`, `metal_income_rate` |
 | `energy_waste` | `energy_excess_pct` pct <= 0.25 (`ENERGY_WASTE_MAX_PCT`) | `energy_excess_pct` |
 | `idle_army` | `idle_army_share` pct <= 0.25 (`IDLE_ARMY_MAX_PCT`) | `idle_army_share` |
