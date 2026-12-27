@@ -23,7 +23,7 @@ Run `mise run check` (personal-data scan, CLI start, tests) inside the project v
 `python tools/check_no_personal_data.py --all` and `python -m pytest -q`. CI runs the same
 checks on every pull request as the `test` job, which must be green before a merge. The `merge-gate`
 job is not required and may be red until the maintainer makes it required. The checklist widget test
-runs only where `luajit` is on PATH (skipped otherwise); CI installs it.
+runs only where `luajit` is on PATH (skipped otherwise); the Linux CI job installs it.
 
 ## Personal data
 
