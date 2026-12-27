@@ -1,3 +1,3 @@
 """Coaching tool for Beyond All Reason 8v8 matches."""
 
-__version__ = "0.2.2"
+__version__ = "0.3.0"
