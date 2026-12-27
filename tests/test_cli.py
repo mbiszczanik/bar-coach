@@ -1035,6 +1035,18 @@ def test_buildorder_lua_draft_and_exclusive_with_json(capsys, monkeypatch, tmp_p
     assert e.value.code == 2
 
 
+def test_buildorder_opening_filters_and_reports_too_few(capsys, monkeypatch, tmp_path, user_matches):
+    from tests.conftest import MY_USER_ID
+
+    monkeypatch.setenv("BARCOACH_USER_ID", str(MY_USER_ID))
+    _buildorder_root(tmp_path, user_matches)   # every team there builds no factory but the weak side's bot lab
+    assert cli.main(["buildorder", "geo", "--root", str(tmp_path), "--opening", "veh"]) == 6
+    assert "only 0 top-quartile arm veh-opening teams" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as e:
+        cli.main(["buildorder", "geo", "--root", str(tmp_path), "--opening", "air"])
+    assert e.value.code == 2
+
+
 def test_buildorder_not_enough_data_and_map_resolution(capsys, monkeypatch, tmp_path, user_matches):
     from barcoach.store import Store
     from tests.conftest import MY_USER_ID

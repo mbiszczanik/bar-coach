@@ -106,7 +106,7 @@ exit 7 when a playbook is malformed or not UTF-8.
 ## buildorder
 
 `buildorder SPOT [--map NAME] [--until M[:SS]] [--need MILESTONE] [--faction F]
-[--last N] [--json | --lua]`: your opening on one position against the top skill quartile
+[--opening veh|bots] [--last N] [--json | --lua]`: your opening on one position against the top skill quartile
 there, read from the replays in `data/raw`.
 
 - `SPOT`: position label, case-insensitive.
@@ -115,6 +115,12 @@ there, read from the replays in `data/raw`.
 - `--until`: horizon in minutes or m:ss, after 0:00 and at most 20:00 (default 8:00).
 - `--need MILESTONE`: keep only top-quartile teams that reached this milestone.
 - `--faction arm|cor|leg`: default the faction you played most on the position.
+- `--opening veh|bots`: keep only teams whose first started factory is a Vehicle Plant
+  (`armvp`, `corvp`, `legvp`) or a Bot Lab (`armlab`, `corlab`, `leglab`), in the reference
+  and in your matches. The opening comes from the team's `unitsCreated` over the whole match,
+  past `--until`. A team that started neither is left out and counted in the skipped line
+  (`no_factory` in the JSON). The filter shows in the text, `--json` and `--lua` header. Use it
+  to draft one clean `--lua` build per opening (the `veh` and `bots` variants, `docs/widget.md`).
 - `--last N`: your last N matches on the position (default 40).
 - `--json`: machine-readable output for the `buildorder` skill.
 - `--lua`: a draft `build` block for the checklist widget config (`docs/widget.md`): the
@@ -127,7 +133,7 @@ group lasted until an item's usual start, that group has no share for it (`null`
 `-` in the text) and the item is not flagged as a deviation.
 
 Exit 6 when there is too little data (fewer than 10 of your matches or 20
-top-quartile teams after every filter) or no single map qualifies; pass `--map`. A
+top-quartile teams after every filter, `--opening` included) or no single map qualifies; pass `--map`. A
 blank `SPOT` exits 2.
 
 ## Versioning and releases
