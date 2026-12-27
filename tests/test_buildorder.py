@@ -564,3 +564,15 @@ def test_without_opening_the_output_is_unchanged(openings):
     assert "opening" not in json.loads(to_json(bo))
     assert "opening" not in render_text(bo) and "opening" not in render_lua(bo, today="2031-10-01")
     assert set(bo.skipped["reference"]) == {"no_events", "no_faction", "other_faction"}
+
+
+def test_an_unknown_unit_after_the_horizon_breaks_only_an_opening_run(openings):
+    from barcoach.store import SchemaError
+
+    raw = openings[1]
+    ev = events_payload("p04", {1: ("armcom", TOP_ARM), 2: ("armcom", [])})
+    ev["unitsCreated"].append({"teamID": 1, "frame": 30 * 900, "definitionID": 999})
+    raw.write("p04", "events", ev)
+    assert _run(openings).reference_n == 6
+    with pytest.raises(SchemaError, match="unknown definitionID 999"):
+        _run(openings, opening="veh")

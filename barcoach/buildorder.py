@@ -220,9 +220,12 @@ class BuildOrder:
     opening: str | None = None      # "veh" / "bots": only teams whose first factory is that one; None: no filter
 
 
-def _extract(raw: RawStore, keys: list[Key], until_s: int) -> tuple[dict[Key, tuple[str | None, list[Build], float, str | None]], dict[str, str]]:
+def _extract(raw: RawStore, keys: list[Key], until_s: int, with_opening: bool
+             ) -> tuple[dict[Key, tuple[str | None, list[Build], float, str | None]], dict[str, str]]:
     """(faction, build sequence, end second, opening) for every team whose match has an events file, plus definition ->
     display name. Each match is read once and dropped before the next (a parsed match is large).
+    The opening is None unless `with_opening`: finding it reads events past `until_s`, which a run without
+    the filter must not depend on.
 
     A raw file that fails to parse (row-level drift, corrupt JSON, a
     definition with no usable `name`, ...) raises SchemaError naming the
@@ -245,7 +248,7 @@ def _extract(raw: RawStore, keys: list[Key], until_s: int) -> tuple[dict[Key, tu
                 names[d["definitionName"]] = name
             for t in sorted(by_game[g]):
                 teams[(g, t)] = (team_faction(ev, t), build_sequence(ev, t, until_s), ev.duration_frames / FPS,
-                                 team_opening(ev, t))
+                                 team_opening(ev, t) if with_opening else None)
         except SchemaError:
             raise
         except (KeyError, TypeError, ValueError, OSError) as e:
@@ -301,7 +304,7 @@ def run_buildorder(
                for r in store.my_position_matches(user_id, map_name, spot, version=version, limit=last)]
     if not my_keys:
         raise NotEnoughData(f"no matches of yours on {spot} on {map_name} at metrics v{version}")
-    teams, names = _extract(raw, ref_keys + my_keys, until_s)
+    teams, names = _extract(raw, ref_keys + my_keys, until_s, opening is not None)
     if faction is None:
         played = Counter(teams[k][0] for k in my_keys if k in teams and teams[k][0] is not None)
         if not played:
