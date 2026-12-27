@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-27
+
 ### Added
 
 - `widget` command: generates the checklist widget config (spots, reminders, build order steps) from the playbooks' new `map`, `spots`, `reminders` and `build` keys, so the playbook is the only place the plan is written (`docs/widget.md`, `docs/playbooks.md`).
