@@ -25,7 +25,9 @@ game shows them. Below, "the user" is the player being coached.
    Add `--need t2_con_received` on Geo when the user asks about the line
    where tech sends them a T2 constructor; `--until <m:ss>` for a shorter or longer opening (default 8:00,
    at most 20:00); `--faction cor|arm|leg` for a faction other than the one
-   they play most there. It takes about 20 s: it reads the replays.
+   they play most there; `--opening veh|bots` to keep only teams whose first
+   factory is a Vehicle Plant or a Bot Lab (when the top quartile splits between
+   the two, compare one opening at a time). It takes about 20 s: it reads the replays.
 
    - Exit 2: `BARCOACH_USER_ID` missing or invalid, or a bad argument --
      show stderr verbatim and stop.
@@ -36,7 +38,7 @@ game shows them. Below, "the user" is the player being coached.
      of the user's there -- say so, stop. "no player with a skill ...": no
      reference on that position -- say so, stop. "only N top-quartile ..." or
      "only N of your ...": too little data for this filter -- say so and
-     suggest dropping `--need` or another `--faction`; stop. Any other
+     suggest dropping `--need` or `--opening`, or another `--faction`; stop. Any other
      exit-6 message: show it and stop.
    - Any other non-zero exit: show stderr verbatim and stop.
 
@@ -95,7 +97,8 @@ game shows them. Below, "the user" is the player being coached.
    steps into the `build` key of the position's playbook
    (`playbooks/<map-slug>/<spot-slug>.md`, format in `docs/playbooks.md`: faction
    blocks, or `veh`/`bots` openings), never into the widget config. Draft them from
-   `buildorder <spot> --json` (same options as above) and let the user edit them to their
+   `buildorder <spot> --json` (same options as above; one `--opening veh` and one
+   `--opening bots` run give the two openings) and let the user edit them to their
    own plan. Then run `python -m barcoach widget` and tell them to copy
    `build/barcoach_checklist.lua` to `LuaUI/Config/barcoach_checklist.lua` themselves;
    never write into their BAR data folder.
