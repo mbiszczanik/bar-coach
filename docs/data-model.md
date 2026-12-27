@@ -47,13 +47,14 @@ Notes:
 ## Metrics version
 
 `METRICS_VERSION` in `barcoach/compute.py` is the version of every metric, role and
-milestone definition. The current value is 5:
+milestone definition. The current value is 6:
 
 | Version | Change |
 |---|---|
 | 3 | milestones |
 | 4 | idle army share, banked metal, 60-second income rate |
 | 5 | choice and play milestones |
+| 6 | stale team samples are null |
 
 Each computed match records its version in `match_metrics`. When a definition changes:
 

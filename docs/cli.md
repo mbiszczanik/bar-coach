@@ -150,14 +150,16 @@ blank `SPOT` exits 2.
 
 ## Versioning and releases
 
-`python -m barcoach --version` prints the installed version (`barcoach 0.1.0`). The
+`python -m barcoach --version` prints the installed version (`barcoach X.Y.Z`). The
 version follows Semantic Versioning and lives in two places that a test keeps equal:
 `pyproject.toml` and `barcoach/__init__.py`. The changelog is `CHANGELOG.md`.
 
-To release:
+To release, in a dedicated worktree and pull request ([releasing.md](releasing.md)):
 
-1. Bump both version values.
-2. Move the `Unreleased` entries in `CHANGELOG.md` under the new version.
-3. Commit as `Release vX.Y.Z`.
-4. Tag `vX.Y.Z` on `main`.
-5. Create the GitHub release from that changelog section.
+1. `python tools/release.py suggest` prints what is unreleased and the version it calls for.
+2. `python tools/release.py bump [X.Y.Z]` writes both version values and dates the
+   `Unreleased` section in `CHANGELOG.md`.
+3. Commit as `Release X.Y.Z` and merge the pull request.
+4. Tag that merge commit `vX.Y.Z` on `main` and push the tag. The `release` workflow
+   creates the GitHub release from the changelog section; it refuses a tag that is not
+   the commit that set the version.
