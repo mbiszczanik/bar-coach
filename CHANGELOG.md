@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-27
+
 ### Changed
 
 - The `build_power` constraint no longer reads `metal_excess_pct`: the engine shares overflow with allies before it counts excess, so in team games wasted metal is only what no ally could take. Metal piling up is now read from `metal_banked_avg` alone (`docs/metrics.md`).
