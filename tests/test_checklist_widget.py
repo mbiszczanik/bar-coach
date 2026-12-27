@@ -77,3 +77,27 @@ def test_example_config_build_order() -> None:
     for unit, count, by in steps:
         assert re.fullmatch(r"(arm|cor|leg)\w+", unit) and int(count) >= 1
         assert re.fullmatch(r"\d{1,2}:\d{2}", by)
+
+
+@pytest.mark.skipif(not shutil.which("luajit"), reason="luajit not installed")
+def test_generated_config_loads_in_the_widget(tmp_path: Path) -> None:
+    # Synthetic playbooks that reproduce the example config's spots; the generated file goes
+    # through the same Lua harness as the hand-written example.
+    from barcoach import cli
+
+    def pb(spots: list[tuple[int, int]], extra: str) -> str:
+        rows = "".join(f"  - x: {x}\n    z: {z}\n" for x, z in spots)
+        return f"# Test\n\n```yaml\nmap: Example Map v1.0\nspots:\n{rows}{extra}milestones:\n  - id: t1_geo\n```\n"
+
+    folder = tmp_path / "playbooks" / "example-map-v1-0"
+    folder.mkdir(parents=True)
+    build = 'build:\n  arm:\n    - unit: armmex\n      count: 2\n      by: "0:40"\n'
+    reminders = 'reminders:\n  - at: "5:00"\n    text: Keep 400 metal banked; "quoted"\n'
+    (folder / "front.md").write_text(pb([(1200, 3400)], reminders + build), encoding="utf-8")
+    (folder / "tech.md").write_text(pb([(600, 5200)], reminders), encoding="utf-8")
+    out = tmp_path / "generated.lua"
+    assert cli.main(["widget", "--root", str(tmp_path), "--out", str(out)]) == 0
+    script = Path(__file__).parent / "lua" / "checklist_widget_test.lua"
+    r = subprocess.run(["luajit", str(script), str(WIDGETS / "barcoach_checklist.lua"), str(out)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr

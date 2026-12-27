@@ -15,6 +15,35 @@ Build your own T2 lab and constructors.
 Receive a T2 constructor from a teammate and spend the metal on economy.
 
 ```yaml
+map: Example Map
+spots:
+  - x: 1200
+    z: 3400
+  - x: 6800
+    z: 4100
+reminders:
+  - at: "5:00"
+    text: Keep 400 metal banked
+  - at: "9:00"
+    text: T2 constructor arrives, start a T2 extractor
+build:
+  veh:
+    arm:
+      - unit: armmex
+        count: 2
+        by: "0:40"
+      - unit: armwin
+        count: 3
+        by: "1:30"
+  bots:
+    arm:
+      - unit: armmex
+        count: 2
+        by: "0:45"
+    cor:
+      - unit: cormex
+        count: 2
+        by: "0:45"
 milestones:
   - id: t1_geo
     stage: open

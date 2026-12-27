@@ -93,9 +93,12 @@ game shows them. Below, "the user" is the player being coached.
    user's own: it may be in the user's language and is never committed;
    everything committed is English.
 
-7. The user may ask for the build order in the in-game checklist panel. Run
-   `python -m barcoach buildorder <spot> --lua` (same options as above; one `--opening veh` and one `--opening bots` run give the
-   widget's two variants) and
-   give them its output to paste into their BAR config
-   (`LuaUI/Config/barcoach_checklist.lua`) under `lists.<spot>.build`, then to
-   edit it to their own plan. Never write into their BAR data folder yourself.
+7. The user may ask for the build order in the in-game checklist panel. Put the
+   steps into the `build` key of the position's playbook
+   (`playbooks/<map-slug>/<spot-slug>.md`, format in `docs/playbooks.md`: faction
+   blocks, or `veh`/`bots` openings), never into the widget config. Draft them from
+   `buildorder <spot> --json` (same options as above; one `--opening veh` and one
+   `--opening bots` run give the two openings) and let the user edit them to their
+   own plan. Then run `python -m barcoach widget` and tell them to copy
+   `build/barcoach_checklist.lua` to `LuaUI/Config/barcoach_checklist.lua` themselves;
+   never write into their BAR data folder.
