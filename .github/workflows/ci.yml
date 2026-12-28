@@ -32,8 +32,29 @@ jobs:
           cache: false
       - run: mise run check
 
+  # Same lane on Windows, where the player runs the tool. No luajit here: the widget test is skipped.
+  test-windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+      CHECK_PRIVACY_NO_PATTERNS: "1"
+      # A redirected Windows console defaults to a legacy code page.
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.11.2
+          cache: false
+      - run: mise run check
+
   merge-gate:
-    needs: test
+    needs: [test, test-windows]
     # Runs after a failed test too: a skipped job would count as passed.
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-slim
@@ -44,7 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # -I: a module added to tools/ by the pull request cannot replace a standard one.
-      - run: python3 -I tools/merge_gate.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --require test
+      - run: python3 -I tools/merge_gate.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --require test --require test-windows
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
