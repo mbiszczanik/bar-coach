@@ -1,7 +1,7 @@
 """Name the one limit that held a match back (theory of constraints).
 
 Four candidates are read from the spot cohort's percentiles at the 5:00, 8:00
-and 12:00 checkpoints; each candidate either fires or not, and at most one
+and 12:00 checkpoints (`metal_income` only at 8:00 and 12:00); each candidate either fires or not, and at most one
 fired candidate is `binding` per checkpoint. Everything is deterministic: the
 same benchmark gives the same result. The rules are documented in
 docs/metrics.md ("Constraints"); change them there too.
@@ -32,6 +32,9 @@ METAL_PILES_MAX_PCT = 0.40
 METAL_BANK_LOW_MIN_PCT = 0.60
 # "Low income": pct of metal_income_rate (higher pct = more income).
 METAL_INCOME_LOW_MAX_PCT = 0.40
+# metal_income is not read at 5:00: there it fired about as often for the strongest tenth of
+# players as for the weakest quarter (6.1% against 7.1% of 4642 player rows), so it carried no signal.
+METAL_INCOME_CHECKPOINTS_S = (480, 720)
 # "Energy overflows": pct of energy_excess_pct (direction -1, so low pct = a lot wasted).
 ENERGY_WASTE_MAX_PCT = 0.25
 # "Army stands still": pct of idle_army_share (direction -1, so low pct = a lot idle).
@@ -124,6 +127,8 @@ def _candidate(bench: MatchBenchmark, cp: int, name: str) -> Candidate:
             _low(pct["metal_banked_avg"], METAL_PILES_MAX_PCT),
         ]
     elif name == "metal_income":
+        if cp not in METAL_INCOME_CHECKPOINTS_S:
+            return Candidate(name, False, None, inputs, None)
         reason = missing("build_power_used_pct", "metal_banked_avg", "metal_income_rate")
         if reason:
             return Candidate(name, None, None, inputs, reason)

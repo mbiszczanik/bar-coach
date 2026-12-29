@@ -57,10 +57,17 @@ def test_build_power_ignores_wasted_metal(tmp_path):
 
 def test_metal_income_fires_when_build_power_waits_for_metal(tmp_path):
     r = find_constraints(_bench(tmp_path, {"build_power_used_pct": LO, "metal_banked_avg": LO, "metal_income_rate": LO}))
-    assert set(_binding(r).values()) == {"metal_income"}
-    c = r.checkpoints[0].candidates[CANDIDATES.index("metal_income")]
+    assert _binding(r) == {300: None, 480: "metal_income", 720: "metal_income"}
+    early, c = (cp.candidates[CANDIDATES.index("metal_income")] for cp in r.checkpoints[:2])
+    assert early.fires is False and early.strength is None and early.reason is None
     assert c.fires and c.strength > 0 and {i.metric for i in c.inputs} == {
         "build_power_used_pct", "metal_banked_avg", "metal_income_rate"}
+
+
+def test_metal_income_is_not_read_at_five_minutes_so_its_missing_input_blocks_nothing_there(tmp_path):
+    r = find_constraints(_bench(tmp_path, {"energy_excess_pct": HI, "metal_income_rate": None}))
+    assert _binding(r) == {300: "energy_waste", 480: None, 720: None}
+    assert len(r.notes) == 2 and "8:00" in r.notes[0] and "metal_income_rate has no value" in r.notes[0]
 
 
 def test_energy_waste_fires_when_energy_overflows(tmp_path):

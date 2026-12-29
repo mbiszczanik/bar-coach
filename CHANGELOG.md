@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The `metal_income` constraint is read at 8:00 and 12:00 only. At 5:00 it fired about as often for the strongest players in the stored matches as for the weakest, so it no longer fires or blocks a checkpoint there (`docs/metrics.md`).
+
 ## [0.3.0] - 2026-12-27
 
 ### Changed

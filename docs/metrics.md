@@ -75,7 +75,7 @@ rates.
 | Candidate | Fires when (all of) | Inputs |
 |---|---|---|
 | `build_power` | build power is busy: `build_power_used_pct` pct >= 0.60 (`BUILD_POWER_BUSY_MIN_PCT`); and metal piles up: `metal_banked_avg` pct <= 0.40 (`METAL_PILES_MAX_PCT`) | `build_power_used_pct`, `metal_banked_avg` |
-| `metal_income` | build power waits: `build_power_used_pct` pct <= 0.40 (`BUILD_POWER_IDLE_MAX_PCT`); the bank is small: `metal_banked_avg` pct >= 0.60 (`METAL_BANK_LOW_MIN_PCT`); and income is low: `metal_income_rate` pct <= 0.40 (`METAL_INCOME_LOW_MAX_PCT`) | `build_power_used_pct`, `metal_banked_avg`, `metal_income_rate` |
+| `metal_income` | at 8:00 and 12:00 only (`METAL_INCOME_CHECKPOINTS_S`); build power waits: `build_power_used_pct` pct <= 0.40 (`BUILD_POWER_IDLE_MAX_PCT`); the bank is small: `metal_banked_avg` pct >= 0.60 (`METAL_BANK_LOW_MIN_PCT`); and income is low: `metal_income_rate` pct <= 0.40 (`METAL_INCOME_LOW_MAX_PCT`) | `build_power_used_pct`, `metal_banked_avg`, `metal_income_rate` |
 | `energy_waste` | `energy_excess_pct` pct <= 0.25 (`ENERGY_WASTE_MAX_PCT`) | `energy_excess_pct` |
 | `idle_army` | `idle_army_share` pct <= 0.25 (`IDLE_ARMY_MAX_PCT`) | `idle_army_share` |
 
@@ -95,6 +95,9 @@ Rules:
   which its inputs sit inside their thresholds (the larger margin of an "or" pair).
   The `binding` candidate is the fired one with the greatest strength; equal strengths
   go to the order `build_power`, `metal_income`, `energy_waste`, `idle_army`.
+- At 5:00 `metal_income` never fires and is never undecided, whatever its inputs hold:
+  on stored matches it fired there about as often for the strongest players as for the
+  weakest, so it said nothing about skill. Its inputs are still listed.
 - Without a `spot` cohort there are no checkpoints and a note says so.
 
 ## Signal verdicts (explore)
