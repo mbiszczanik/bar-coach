@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The `buildorder` skill may copy the generated checklist config into the player's BAR data folder when the player allows it, after a backup and a comparison that keeps the player's own entries.
+
 ## [0.3.0] - 2026-12-27
 
 ### Changed

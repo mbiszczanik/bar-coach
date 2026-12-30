@@ -100,5 +100,11 @@ game shows them. Below, "the user" is the player being coached.
    `buildorder <spot> --json` (same options as above; one `--opening veh` and one
    `--opening bots` run give the two openings) and let the user edit them to their
    own plan. Then run `python -m barcoach widget` and tell them to copy
-   `build/barcoach_checklist.lua` to `LuaUI/Config/barcoach_checklist.lua` themselves;
-   never write into their BAR data folder.
+   `build/barcoach_checklist.lua` to `LuaUI/Config/barcoach_checklist.lua` themselves.
+   Copy it for them only when they have said you may; that permission covers this one
+   file and its backups, nothing else in their BAR data folder. Then:
+   - save the live file to the next unused `barcoach_checklist.lua.bakN` first;
+   - compare the two and keep every entry the live file has and the new one lacks
+     (`spots`, reminders, lists, settings), unless they asked to drop it;
+   - check that the new file loads as Lua before the copy, and compare the file hashes
+     after it. If a check fails, leave or restore the live file and say so.
