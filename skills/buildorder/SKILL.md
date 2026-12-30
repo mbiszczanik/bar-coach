@@ -103,14 +103,20 @@ game shows them. Below, "the user" is the player being coached.
    `build/barcoach_checklist.lua` to `LuaUI/Config/barcoach_checklist.lua` themselves.
    Copy it for them only when they have said you may; that permission covers this one
    file, its backups and its `.new` copy, nothing else in their BAR data folder. Then:
-   - save the live file to the next unused `barcoach_checklist.lua.bakN` first;
+   - if `barcoach_checklist.lua.new` exists, or the live file is missing while a `.bakN`
+     exists, another copy is running or was interrupted: change nothing, tell them which
+     files are there and let them decide;
+   - save the live file to the next unused `barcoach_checklist.lua.bakN` first; with no
+     live file and no backup there is nothing to keep, so skip the steps about them;
    - prepare the new file under `build/` from that backup: on any difference, nested
      tables included, the backup's value stays unless they asked for that change;
    - list every difference between the two, stop if one was not asked for, and check
      that the new file loads as Lua;
-   - copy the new file next to the live one as `barcoach_checklist.lua.new` and compare
-     the hashes; then never overwrite the live file: rename it to the next unused `.bakN`,
-     check that this renamed file still equals the first backup, and rename the `.new`
-     file to the live name with a rename that fails if a file is already there.
-   If a check or rename fails, stop and delete the `.new` file; if no live file is there,
-   rename the last `.bakN` back the same way. Delete no backup, and say what happened.
+   - copy it next to the live file as `barcoach_checklist.lua.new`, created so that it
+     fails if that name exists, and compare the hashes;
+   - never overwrite the live file: rename it to the next unused `.bakN`, check that this
+     renamed file equals the first backup, then rename `.new` to the live name. Every
+     create and rename here must fail when its target exists.
+   If a step fails, stop. Undo only what this run did: rename back the exact file it
+   renamed, if the live name is free, and delete `.new` only if this run created it.
+   Delete no backup, and say what happened and which files are there.
