@@ -103,8 +103,11 @@ game shows them. Below, "the user" is the player being coached.
    `build/barcoach_checklist.lua` to `LuaUI/Config/barcoach_checklist.lua` themselves.
    Copy it for them only when they have said you may; that permission covers this one
    file and its backups, nothing else in their BAR data folder. Then:
-   - save the live file to the next unused `barcoach_checklist.lua.bakN` first;
-   - compare the two and keep every entry the live file has and the new one lacks
-     (`spots`, reminders, lists, settings), unless they asked to drop it;
-   - check that the new file loads as Lua before the copy, and compare the file hashes
-     after it. If a check fails, leave or restore the live file and say so.
+   - prepare the new file under `build/` from the live one: on any difference, nested
+     tables included, the live value stays unless they asked for that change;
+   - list every difference between the two, stop if one was not asked for, and check
+     that the new file loads as Lua;
+   - save the live file to the next unused `barcoach_checklist.lua.bakN`;
+   - right before the copy, check that the live file still equals that backup, and stop
+     if it changed; after the copy, compare the file hashes.
+   If a check fails, leave or restore the live file and say so.
