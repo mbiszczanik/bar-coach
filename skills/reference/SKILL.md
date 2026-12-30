@@ -18,6 +18,13 @@ command below takes `--root data/reference`.
 - The user asked for this in the session and named how many reference players
   and how many `sync` runs. One `sync` run per player is the default; each run
   is its own approval. Without both numbers, ask once and stop.
+- Each `resolve-user` lookup is a Gex request of its own, outside the `sync`
+  budget, and sends the name to Gex. Run one only when the user approved that
+  number of lookups in the session; naming a player is not that approval.
+- `data/reference` holds one study. If it already has matches of another set
+  of players, use a new root (`data/reference-<label>`) in every command
+  instead: `buildorder` and `explore` read every match in the root, not only
+  the players in `ids.txt`.
 - `BARCOACH_CONTACT` is set to the user's own contact info (the `sync` skill).
 - The user's matches are synced and computed when the players come from them
   (step 1, second way).
@@ -26,8 +33,10 @@ command below takes `--root data/reference`.
 
 1. Choose the players, one of two ways, and say which one you used:
 
-   - The user names them: run `python -m barcoach resolve-user <name>` for each
-     and keep the ids.
+   - The user names them: take the id from the user's database when the
+     player is in it (no request). Otherwise, with the approval above, run
+     `python -m barcoach resolve-user <name>` and keep the id. It takes no
+     `--root` and writes nothing.
    - The user asks for the strongest players they have met: read the user's
      database read-only (`data/barcoach.db`, tables `player` and `match`) and
      take the players with the highest skill value in their latest 8v8 match
@@ -47,8 +56,10 @@ command below takes `--root data/reference`.
    All players share the one root: a match two of them played is fetched once.
    A run takes the newest matches first and stops at the budget, so about
    `N - 1` matches gain events; "request budget exhausted" is the normal end.
-   Exit 3, 4 or 5: show the errors verbatim and stop, as in the `sync` skill.
-   Do not rerun a player to fetch more.
+   Exit 3, 4 or 5: stop, and report the exit code and the kind of failure
+   (network, API shape, failed event fetches and how many) in your own words.
+   Do not show the error text: it can carry the player's id in a request
+   path. Do not rerun a player to fetch more.
 
 3. Compute and explore, with `BARCOACH_USER_ID` set to any id from the list:
 
@@ -75,30 +86,37 @@ command below takes `--root data/reference`.
    exit 6 means too little data on that position; skip it.
 
 5. Reference builds, per position found in step 4, for each faction and
-   opening the user cares about:
+   opening the user cares about. Set `BARCOACH_USER_ID` to a reference player
+   whom step 4 listed on that position (the command needs 10 of that player's
+   matches there):
 
    ```
    python -m barcoach buildorder <spot> --map "<map>" --faction arm|cor|leg \
        [--opening veh|bots] --root data/reference --lua
    ```
 
-   The steps are the consensus of the top skill quartile on that position in
-   the reference data, not one player's build. Exit 6: too little data for
+   The output is a Lua fragment. Its steps are the consensus of the top skill
+   quartile among every team on that position in the root, so of the sampled
+   lobbies, not of the picked players alone and not one player's build; the
+   player the command ran as is left out of it. Exit 6: too little data for
    that filter; skip it.
 
 6. Draft playbooks under `data/reference/playbooks/<map-slug>/<spot-slug>.md`
-   (`docs/playbooks.md`): the `build` key from step 5 (`build.veh.<faction>`
-   and `build.bots.<faction>` when an opening was given, else
-   `build.<faction>`), `map`, and a few optional `milestones`. Drop a step
-   whose unit does not start with its faction key (a cosmetic unit can slip
-   in); the parser rejects it. Then:
+   (`docs/playbooks.md`). Rewrite each Lua step of step 5 as a YAML entry
+   (`unit`, `count`, `by`) under the `build` key: `build.veh.<faction>` and
+   `build.bots.<faction>` when an opening was given, else `build.<faction>`,
+   never both in one file. Add `map` and at least one `milestones` entry (the
+   parser requires one; mark them `optional: true`). Drop a step whose unit
+   does not start with its faction key (a cosmetic unit can slip in); the
+   parser rejects it. Then:
 
    ```
    python -m barcoach render --root data/reference
    python -m barcoach widget --root data/reference
    ```
 
-   Exit 7 names the file and line of a malformed draft; fix the draft.
+   Exit 7 names the file and line of a malformed draft; fix the draft. Report
+   the path of a page or config only when its command exited 0.
 
 7. Report, in aggregates only:
 
@@ -111,8 +129,9 @@ command below takes `--root data/reference`.
    - `buildorder`: what the consensus opening is on the positions the user
      plays, and where the user's own opening differs (run the `buildorder`
      skill on the user's data for that).
-   - How many players, matches, maps and which period the sample covers, and
-     that it is one set of lobbies, not a ranking of the whole game.
+   - How many players, matches, maps and which period the sample covers,
+     counted from the root's database, and that it is one set of lobbies, not
+     a ranking of the whole game.
 
    End with the paths of the rendered page and the widget config.
 
