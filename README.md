@@ -92,11 +92,13 @@ cp tools/pre-commit .git/hooks/pre-commit
 
 ## Agent skills
 
-`skills/` holds four skills for coding agents: `sync` (fetch, compute, explore,
+`skills/` holds five skills for coding agents: `sync` (fetch, compute, explore,
 render after a play session), `analyze` (coaching on one match), `trends` (recurring
-patterns, updates your player model) and `buildorder` (your opening against the top
-quartile). They only run the CLI and explain its output; they never estimate a number
-the CLI does not print. Link them into your agent's skills folder with
+patterns, updates your player model), `buildorder` (your opening against the top
+quartile) and `reference` (on request, the same commands on a set of strong players in
+a separate data root). They run the CLI and explain its output; they never estimate a
+number the CLI does not print. `reference` may also read your database to pick the
+strongest players you have met. Link them into your agent's skills folder with
 `python tools/install_skills.py --harness <name>`; [AGENTS.md](AGENTS.md) lists the
 supported harness names, the setup and the rules an agent follows in this repository.
 
