@@ -10,6 +10,10 @@ All notable changes to this project are documented here. The format follows
 
 - A `reference` skill: study a set of strong players in the separate data root `data/reference`, with the same commands as for your own matches, and draft playbooks from the top quartile's builds. It writes nothing into your own data.
 
+### Fixed
+
+- `buildorder` no longer counts worn cosmetics (hats, necklaces), seasonal decorations and critters as build steps. A hat of another faction could enter the `--lua` fragment, and a playbook made from it was rejected by `render` and `widget`.
+
 ## [0.3.0] - 2026-12-27
 
 ### Changed
