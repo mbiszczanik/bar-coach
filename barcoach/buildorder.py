@@ -24,6 +24,9 @@ from barcoach.raw import RawStore
 from barcoach.store import SchemaError, Store
 
 FACTIONS = ("arm", "cor", "leg")
+# The events carry no field for it: a unit a player can build is named <faction><letters> ("armwin").
+# Worn cosmetics ("cor_hat_viking"), seasonal decorations ("xmasball1_1") and critters are not.
+_BUILDABLE = re.compile(rf"(?:{'|'.join(FACTIONS)})[^_]")
 CONSENSUS_SHARE = 0.5  # an item is in a group's build order when at least this share of its teams start it
 SHARE_GAP = 0.25       # a deviation: the user's share and the top quartile's differ by at least this ...
 TIME_GAP_S = 30.0      # ... or we both start it and the medians differ by at least this
@@ -66,14 +69,15 @@ def team_opening(ev: MatchEvents, team: int) -> str | None:
 
 
 def build_sequence(ev: MatchEvents, team: int, until_s: float) -> list[Build]:
-    """Every non-commander unit the team started before `until_s`, in frame order."""
+    """Every non-commander unit the team started before `until_s`, in frame order;
+    cosmetics and decorations (`_BUILDABLE`) are left out."""
     out: list[Build] = []
     for e in ev.created.get(team, []):   # ascending frame
         t = e["frame"] / FPS
         if t >= until_s:
             break
         d = definition(ev, e["definitionID"])
-        if not d["isCommander"]:
+        if not d["isCommander"] and _BUILDABLE.match(d["definitionName"]):
             out.append((t, d["definitionName"]))
     return out
 
