@@ -21,6 +21,12 @@ the players in its `ids.txt`). Below, `<root>` is that one folder in every
 command and every file path: `<root>/ids.txt`, `<root>/out/`,
 `<root>/playbooks/`, `<root>/build/`. Say which root you chose.
 
+A root that already holds anything (an `ids.txt`, matches, output) belongs to
+an earlier study, even one that stopped before fetching. Continue it only when
+the user says it is the same set of players, keep its `ids.txt` as it is, and
+do not fetch again for a player whose run was already used. Otherwise use a
+new root.
+
 ## Preconditions
 
 - The user asked for this in the session and named how many reference players
@@ -50,8 +56,11 @@ command of this skill:
   # bash
   BARCOACH_USER_ID=$(sed -n '<n>p' <root>/ids.txt) python -m barcoach <subcommand> ... > <root>/out/<file> 2>&1
   # PowerShell
-  $env:BARCOACH_USER_ID = (Get-Content <root>/ids.txt)[<n> - 1]; python -m barcoach <subcommand> ... *> <root>/out/<file>; $code = $LASTEXITCODE; Remove-Item Env:BARCOACH_USER_ID; exit $code
+  $prev = $env:BARCOACH_USER_ID; try { $env:BARCOACH_USER_ID = (Get-Content <root>/ids.txt)[<n> - 1]; python -m barcoach <subcommand> ... *> <root>/out/<file>; $code = $LASTEXITCODE } finally { $env:BARCOACH_USER_ID = $prev }; exit $code
   ```
+
+  Both forms give the user's own id back afterwards, also when the command
+  fails.
 
 - Send standard output and standard error of every command to a file under
   `<root>/out/`. Go by the exit code. Do not open these files, the raw data or
@@ -68,18 +77,20 @@ command of this skill:
      player is in it (no request). Otherwise, with the approval above, run
      `python -m barcoach resolve-user <name>` with its output sent to
      `<root>/out/`; it takes no `--root`. The name is the one the user typed.
-     When the output holds one match, append its id to `<root>/ids.txt` with a
-     command that prints nothing. When it holds several, give the user the
-     path of the output file and ask which line is meant.
+     When the output holds one match, keep its id for the list with a command
+     that prints nothing. When it holds several, give the user the path of
+     the output file and ask which line is meant.
    - The user asks for the strongest players they have met: a script reads the
      user's database read-only (`data/barcoach.db`, tables `player` and
      `match`), takes the players with the highest skill value in their latest
      8v8 match (`gamemode = 3`) who appear in at least 3 of the user's
-     matches, never the user, and writes their ids to `<root>/ids.txt`. This
-     needs no request.
+     matches, never the user. This needs no request.
 
-   `<root>/ids.txt` holds one id per line. Report how many players were picked
-   and their skill range. Never print a name or an id.
+   Write `<root>/ids.txt` once, when the whole selection is known: one id per
+   line, no id twice, and never added to a list that is already there. Before
+   fetching, check that it has as many lines as the user named players and
+   that the runs you plan do not exceed the approved number. Report how many
+   players were picked and their skill range. Never print a name or an id.
 
 2. Fetch, once per player and never more runs than the user named, as that
    player (line `<n>` of `<root>/ids.txt`):
@@ -183,7 +194,11 @@ command of this skill:
 
 8. Copy a draft into the user's own `playbooks/` only when the user asks for
    that position, and let them review it first: it has no start positions and
-   no reminders.
+   no reminders. Copy the file only when the user has no playbook for that
+   position yet. When one exists, never replace it (git does not track it, so
+   it could not be restored): show which `build` entries would change and put
+   in only the ones the user approves, leaving the rest of their file as it
+   is.
 
 ## Do not
 
