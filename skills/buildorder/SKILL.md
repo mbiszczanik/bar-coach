@@ -102,12 +102,13 @@ game shows them. Below, "the user" is the player being coached.
    own plan. Then run `python -m barcoach widget` and tell them to copy
    `build/barcoach_checklist.lua` to `LuaUI/Config/barcoach_checklist.lua` themselves.
    Copy it for them only when they have said you may; that permission covers this one
-   file and its backups, nothing else in their BAR data folder. Then:
+   file, its backups and its `.new` copy, nothing else in their BAR data folder. Then:
    - save the live file to the next unused `barcoach_checklist.lua.bakN` first;
    - prepare the new file under `build/` from that backup: on any difference, nested
      tables included, the backup's value stays unless they asked for that change;
    - list every difference between the two, stop if one was not asked for, and check
      that the new file loads as Lua;
-   - right before the copy, check that the live file still equals that backup, and stop
-     if it changed; after the copy, compare the file hashes.
-   If a check fails, leave or restore the live file and say so.
+   - copy the new file next to the live one as `barcoach_checklist.lua.new` and compare
+     the hashes; then, in one command, check that the live file still equals that backup
+     and rename the `.new` file over it, or stop if it changed; compare the hashes again.
+   If a check fails, leave or restore the live file, delete the `.new` file and say so.
