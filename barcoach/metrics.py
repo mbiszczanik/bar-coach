@@ -26,6 +26,11 @@ T2_UNIT_GROUPS = frozenset({"buildert2"})
 
 # Engine pseudo weapon id for self-destruct without an attacker.
 SELFD_WEAPON_ID = -10
+# Engine pseudo weapon ids (negated CSolidObject::DAMAGE_* in Recoil's SolidObject.h):
+# self-destruct, reclaimed, cancelled in the factory, an abandoned build that decayed, turned
+# into a feature, force-deleted (mostly the units of a player who left) and killed by Lua.
+# An enemy can cause some of them.
+DELIBERATE_REMOVAL_IDS = frozenset({SELFD_WEAPON_ID, -12, -16, -19, -20, -21, -22})
 
 # Damage (HP) a team must deal in one 15-s sample for its army to count as
 # fighting in that sample; below it the army's value counts as idle. Set in
@@ -134,8 +139,10 @@ def _ledger_at(ev: MatchEvents, team: int, frame: int) -> dict[str, float | int 
 
     Losses count units this team built itself (inherited units from leavers
     are ignored), so `metal_lost` and `metal_spent` share a basis and
-    `mex_count` cannot go negative. Kills count only enemy, non-commander
-    units: ally-team and unresolvable-ally kills don't count, and a
+    `mex_count` cannot go negative. Removals in `DELIBERATE_REMOVAL_IDS`
+    are losses only when an enemy caused them (an enemy can reclaim a unit),
+    but a mex removed that way always leaves `mex_count`.
+    Kills count only enemy, non-commander units: ally-team and unresolvable-ally kills don't count, and a
     commander death is tracked separately as `commander_died_frame`, never as
     a loss or a kill. `commander_selfd_frame` is the subset of commander
     deaths with no attacker and the self-destruct damage type -- a
@@ -161,13 +168,15 @@ def _ledger_at(ev: MatchEvents, team: int, frame: int) -> dict[str, float | int 
             mex_built += 1
 
     metal_lost = metal_killed = 0.0
-    units_lost = units_killed = mex_lost = 0
+    units_lost = units_killed = mex_gone = 0
     commander_died_frame: int | None = None
     commander_selfd_frame: int | None = None
     for e in ev.killed:
         if e["frame"] > frame:
             break
         d = definition(ev, e["definitionID"])
+        a, b = ev.ally_of.get(e["teamID"]), ev.ally_of.get(e.get("attackerTeam"))
+        by_enemy = a is not None and b is not None and a != b
         if e["teamID"] == team:
             if d["isCommander"]:
                 if commander_died_frame is None:
@@ -175,21 +184,19 @@ def _ledger_at(ev: MatchEvents, team: int, frame: int) -> dict[str, float | int 
                 if commander_selfd_frame is None and is_commander_selfd(ev, e):
                     commander_selfd_frame = e["frame"]
             elif e["unitID"] in own_units:
-                metal_lost += d["metalCost"]
-                units_lost += 1
                 if d["isMetalExtractor"]:
-                    mex_lost += 1
-        else:
-            a, b = ev.ally_of.get(e["teamID"]), ev.ally_of.get(team)
-            enemy = a is not None and b is not None and a != b
-            if e.get("attackerTeam") == team and enemy and not d["isCommander"]:
-                metal_killed += d["metalCost"]
-                units_killed += 1
+                    mex_gone += 1
+                if by_enemy or e["weaponDefinitionID"] not in DELIBERATE_REMOVAL_IDS:
+                    metal_lost += d["metalCost"]
+                    units_lost += 1
+        elif e.get("attackerTeam") == team and by_enemy and not d["isCommander"]:
+            metal_killed += d["metalCost"]
+            units_killed += 1
 
     return {
         "started_cost": started_cost,
         "military_cost": military_cost,
-        "mex_alive": mex_built - mex_lost,
+        "mex_alive": mex_built - mex_gone,
         "first_t2_frame": first_t2_frame,
         "metal_lost": metal_lost,
         "units_lost": units_lost,

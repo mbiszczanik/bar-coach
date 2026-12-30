@@ -19,7 +19,7 @@ losses or kills.
 | | `metal_spent` | cost of non-commander units whose build started by the checkpoint |
 | | `metal_excess_pct`, `energy_excess_pct` | resource wasted to full storage, as a share of production; counted after the engine shared the overflow with allies, so in team games it is only what no ally could take |
 | | `metal_income_rate` | metal produced per second over the last 60 s |
-| | `mex_count` | metal extractors built minus extractors lost |
+| | `mex_count` | metal extractors built minus extractors gone, for any reason (a reclaimed one counts as gone) |
 | Tempo | `army_value`, `eco_value`, `defense_value`, `total_value` | value snapshots from the extra statistics |
 | | `build_power`, `build_power_used_pct` | build power available and the share in use |
 | | `metal_current` | metal in storage at the checkpoint (context only) |
@@ -28,7 +28,7 @@ losses or kills.
 | | `units_produced` | cumulative |
 | | `first_t2_s` | build start of the first unit in the T2 builder group (T2 lab or T2 constructor) |
 | Combat | `damage_dealt`, `damage_received` | cumulative |
-| | `metal_lost`, `units_lost` | own-built units lost |
+| | `metal_lost`, `units_lost` | own-built units lost; units reclaimed, self-destructed, cancelled in the factory, abandoned unfinished until they decayed, turned into a feature or removed by a game script (such as the units of a player who left) do not count, unless an enemy did it (an enemy can reclaim a unit) |
 | | `metal_killed`, `units_killed` | enemy non-commander units killed |
 | | `trade_ratio` | metal killed / metal lost |
 | | `commander_died_s`, `commander_selfd_s` | commander death, and the subset that was a self-destruct |
