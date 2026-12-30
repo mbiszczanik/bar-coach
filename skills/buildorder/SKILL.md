@@ -109,6 +109,8 @@ game shows them. Below, "the user" is the player being coached.
    - list every difference between the two, stop if one was not asked for, and check
      that the new file loads as Lua;
    - copy the new file next to the live one as `barcoach_checklist.lua.new` and compare
-     the hashes; then, in one command, check that the live file still equals that backup
-     and rename the `.new` file over it, or stop if it changed; compare the hashes again.
-   If a check fails, leave or restore the live file, delete the `.new` file and say so.
+     the hashes; then never overwrite the live file: rename it to the next unused `.bakN`,
+     check that this renamed file still equals the first backup, and rename the `.new`
+     file to the live name with a rename that fails if a file is already there.
+   If a check or rename fails, stop and delete the `.new` file; if no live file is there,
+   rename the last `.bakN` back the same way. Delete no backup, and say what happened.
