@@ -188,10 +188,10 @@ def test_extra_stats_metrics_null_when_sample_lacks_them():
 
 def test_composition_counts_started_units_and_kills_by_team():
     defs = [
-        {"definitionID": 1, "metalCost": 100, "weaponCount": 1, "isCommander": False, "isMetalExtractor": False, "unitGroup": "weapon"},
-        {"definitionID": 2, "metalCost": 50, "weaponCount": 0, "isCommander": False, "isMetalExtractor": True, "unitGroup": "metal"},
-        {"definitionID": 3, "metalCost": 2600, "weaponCount": 0, "isCommander": False, "isMetalExtractor": False, "unitGroup": "buildert2"},
-        {"definitionID": 9, "metalCost": 2500, "weaponCount": 1, "isCommander": True, "isMetalExtractor": False, "unitGroup": ""},
+        {"definitionID": 1, "definitionName": "armpw", "metalCost": 100, "weaponCount": 1, "isCommander": False, "isMetalExtractor": False, "unitGroup": "weapon"},
+        {"definitionID": 2, "definitionName": "armmex", "metalCost": 50, "weaponCount": 0, "isCommander": False, "isMetalExtractor": True, "unitGroup": "metal"},
+        {"definitionID": 3, "definitionName": "armalab", "metalCost": 2600, "weaponCount": 0, "isCommander": False, "isMetalExtractor": False, "unitGroup": "buildert2"},
+        {"definitionID": 9, "definitionName": "armcom", "metalCost": 2500, "weaponCount": 1, "isCommander": True, "isMetalExtractor": False, "unitGroup": ""},
     ]
     created = [
         {"teamID": 1, "unitID": 10, "definitionID": 9, "frame": 0, "completed": 0},      # commander: excluded
@@ -243,8 +243,8 @@ def test_composition_counts_started_units_and_kills_by_team():
 
 def test_deliberate_removals_are_not_losses():
     defs = [
-        {"definitionID": 1, "metalCost": 100, "weaponCount": 1, "isCommander": False, "isMetalExtractor": False, "unitGroup": "weapon"},
-        {"definitionID": 2, "metalCost": 50, "weaponCount": 0, "isCommander": False, "isMetalExtractor": True, "unitGroup": "metal"},
+        {"definitionID": 1, "definitionName": "armpw", "metalCost": 100, "weaponCount": 1, "isCommander": False, "isMetalExtractor": False, "unitGroup": "weapon"},
+        {"definitionID": 2, "definitionName": "armmex", "metalCost": 50, "weaponCount": 0, "isCommander": False, "isMetalExtractor": True, "unitGroup": "metal"},
     ]
     created = [{"teamID": 1, "unitID": u, "definitionID": 1, "frame": 100, "completed": 0} for u in range(10, 20)]
     created += [{"teamID": 1, "unitID": u, "definitionID": 2, "frame": 100, "completed": 0} for u in (20, 21)]
@@ -263,15 +263,30 @@ def test_deliberate_removals_are_not_losses():
     assert m["mex_count"] == 1
 
 
+def test_cosmetics_are_not_spending_losses_or_kills():
+    unit = {"weaponCount": 1, "isCommander": False, "isMetalExtractor": False, "unitGroup": "weapon"}
+    defs = [{"definitionID": 1, "definitionName": "armpw", "metalCost": 100, **unit},
+            {"definitionID": 5, "definitionName": "cor_hat_viking", "metalCost": 1000, **unit}]
+    created = [{"teamID": t, "unitID": 10 * t + d, "definitionID": d, "frame": 100, "completed": 0}
+               for t in (1, 2) for d in (1, 5)]
+    killed = [_killed(1, 15, 5, 300, attackerTeam=2), _killed(2, 25, 5, 300, attackerTeam=1)]
+    ev = _tiny(defs, created, killed, ts=[_ts(1, 0), _ts(1, 9000)], ex=[],
+               players=[{"teamID": 1, "allyTeamID": 0}, {"teamID": 2, "allyTeamID": 1}])
+    m = team_checkpoint(ev, 1, 300, None)
+    assert m["metal_spent"] == 100 and m["military_share"] == 1
+    assert m["metal_lost"] == 0 and m["units_lost"] == 0
+    assert m["metal_killed"] == 0 and m["units_killed"] == 0
+
+
 def test_commander_alive_gives_null_commander_died_s():
-    defs = [{"definitionID": 9, "metalCost": 2500, "weaponCount": 1, "isCommander": True, "isMetalExtractor": False, "unitGroup": ""}]
+    defs = [{"definitionID": 9, "definitionName": "armcom", "metalCost": 2500, "weaponCount": 1, "isCommander": True, "isMetalExtractor": False, "unitGroup": ""}]
     created = [{"teamID": 1, "unitID": 10, "definitionID": 9, "frame": 0, "completed": 0}]
     ev = _tiny(defs, created, [], ts=[_ts(1, 0), _ts(1, 9000)], ex=[])
     assert team_checkpoint(ev, 1, 300, None)["commander_died_s"] is None
 
 
 def test_composition_ignores_completed_field():
-    defs = [{"definitionID": 1, "metalCost": 100, "weaponCount": 1, "isCommander": False, "isMetalExtractor": False, "unitGroup": "weapon"}]
+    defs = [{"definitionID": 1, "definitionName": "armpw", "metalCost": 100, "weaponCount": 1, "isCommander": False, "isMetalExtractor": False, "unitGroup": "weapon"}]
     created = [
         {"teamID": 1, "unitID": 1, "definitionID": 1, "frame": 100, "completed": 0},
         {"teamID": 1, "unitID": 2, "definitionID": 1, "frame": 100, "completed": 0},
@@ -283,7 +298,7 @@ def test_composition_ignores_completed_field():
 
 
 def test_first_t2_is_null_before_it_happens():
-    defs = [{"definitionID": 3, "metalCost": 2600, "weaponCount": 0, "isCommander": False, "isMetalExtractor": False, "unitGroup": "buildert2"}]
+    defs = [{"definitionID": 3, "definitionName": "armalab", "metalCost": 2600, "weaponCount": 0, "isCommander": False, "isMetalExtractor": False, "unitGroup": "buildert2"}]
     created = [{"teamID": 1, "unitID": 1, "definitionID": 3, "frame": 12000, "completed": 0}]
     ev = _tiny(defs, created, [], ts=[_ts(1, 0), _ts(1, 9000), _ts(1, 14400)], ex=[])
     assert team_checkpoint(ev, 1, 300, None)["first_t2_s"] is None

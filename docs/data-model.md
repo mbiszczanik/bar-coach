@@ -47,7 +47,7 @@ Notes:
 ## Metrics version
 
 `METRICS_VERSION` in `barcoach/compute.py` is the version of every metric, role and
-milestone definition. The current value is 7:
+milestone definition. The current value is 8:
 
 | Version | Change |
 |---|---|
@@ -56,6 +56,7 @@ milestone definition. The current value is 7:
 | 5 | choice and play milestones |
 | 6 | stale team samples are null |
 | 7 | losses exclude deliberate removals (reclaimed, self-destructed, cancelled, decayed unfinished, removed by the game) |
+| 8 | cosmetics, decorations and critters are not units: no metal spent, loss or kill |
 
 Each computed match records its version in `match_metrics`. When a definition changes:
 
