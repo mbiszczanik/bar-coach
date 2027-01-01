@@ -4,13 +4,14 @@ name: merge-gate
 # Never check out or run the pull request's code here.
 on:
   pull_request_target:
-    # edited: the gate reads the pull request text.
+    # The same types as in ci.yml: the gate waits for the ci run of the same event.
     types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
   pull-requests: read
   checks: read
+  actions: read
 
 concurrency:
   group: merge-gate-${{ github.event.pull_request.number }}
@@ -24,18 +25,24 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PR: ${{ github.event.pull_request.number }}
       HEAD: ${{ github.event.pull_request.head.sha }}
+      SINCE: ${{ github.event.pull_request.updated_at }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      # The tests run in the ci workflow. The gate itself fails when they are red or missing.
-      - name: Wait for the tests
+      # An older run at the same head may have tested another base branch, so only a run started by this event counts.
+      - name: Wait for the ci run of this event
         run: |
           for _ in $(seq 80); do
             sleep 15
-            finished=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD/check-runs?per_page=100" --jq \
-              '[.check_runs[] | select(.name == "test" or .name == "test-windows")] | (map(.name) | unique | length) == 2 and all(.status == "completed")')
-            if [ "$finished" = true ]; then break; fi
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$HEAD&per_page=100" --jq \
+              '[.workflow_runs[] | select(.created_at >= env.SINCE and (.pull_requests == [] or any(.pull_requests[]; .number == (env.PR | tonumber))))] | max_by(.run_number) | "\(.status) \(.conclusion)"')
+            case "$result" in
+              "completed success") exit 0 ;;
+              completed*) echo "::error::ci run: $result"; exit 1 ;;
+            esac
           done
+          echo "::error::no finished ci run for this event after 20 minutes"
+          exit 1
       - run: python3 -I tools/merge_gate.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --require test --require test-windows
