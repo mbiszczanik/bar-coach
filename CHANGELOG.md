@@ -17,7 +17,9 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - `buildorder` no longer counts worn cosmetics (hats, necklaces), seasonal decorations and critters as build steps. A hat of another faction could enter the `--lua` fragment, and a playbook made from it was rejected by `render` and `widget`.
-- `metal_lost`, `units_lost`, `metal_lost_share` and `trade_ratio` no longer count units the player removed on purpose (reclaimed, self-destructed, cancelled in the factory), unfinished builds that decayed, or units the game removed after a player left; a unit an enemy reclaimed still counts. The metrics version is now 7: run `compute`, then `explore`.
+- `metal_lost`, `units_lost`, `metal_lost_share` and `trade_ratio` no longer count units the player removed on purpose (reclaimed, self-destructed, cancelled in the factory), unfinished builds that decayed, or units the game removed after a player left; a unit an enemy reclaimed still counts.
+- `metal_spent` and the ratios built on it no longer count worn cosmetics, some of which carry a metal cost of 1000. Cosmetics, decorations and critters are no longer losses or kills either.
+- The metrics version is now 8: run `compute` (or `compute --force`), then `explore`.
 
 ## [0.3.0] - 2026-12-27
 
