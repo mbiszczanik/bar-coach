@@ -10,9 +10,14 @@ All notable changes to this project are documented here. The format follows
 
 - A `reference` skill: study a set of strong players in the separate data root `data/reference`, with the same commands as for your own matches, and draft playbooks from the top quartile's builds. It writes nothing into your own data.
 
+### Changed
+
+- The `buildorder` skill may copy the generated checklist config into the player's BAR data folder when the player allows it, after a backup and a comparison that keeps the player's own entries.
+
 ### Fixed
 
 - `buildorder` no longer counts worn cosmetics (hats, necklaces), seasonal decorations and critters as build steps. A hat of another faction could enter the `--lua` fragment, and a playbook made from it was rejected by `render` and `widget`.
+- `metal_lost`, `units_lost`, `metal_lost_share` and `trade_ratio` no longer count units the player removed on purpose (reclaimed, self-destructed, cancelled in the factory), unfinished builds that decayed, or units the game removed after a player left; a unit an enemy reclaimed still counts. The metrics version is now 7: run `compute`, then `explore`.
 
 ## [0.3.0] - 2026-12-27
 
