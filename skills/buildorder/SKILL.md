@@ -108,15 +108,19 @@ game shows them. Below, "the user" is the player being coached.
      files are there and let them decide;
    - save the live file to the next unused `barcoach_checklist.lua.bakN` first; with no
      live file and no backup there is nothing to keep, so skip the steps about them;
-   - prepare the new file under `build/` from that backup: on any difference, nested
-     tables included, the backup's value stays unless they asked for that change;
+   - prepare the new file under `build/`, at a name no other run uses, from that backup: on any
+     difference, nested tables included, the backup's value stays unless they asked for
+     that change;
    - list every difference between the two, stop if one was not asked for, and check
-     that the new file loads as Lua;
+     that the new file loads as Lua; take its hash before these checks;
    - copy it next to the live file as `barcoach_checklist.lua.new`, created so that it
-     fails if that name exists, and compare the hashes;
+     fails if that name exists, and check that `.new` has that hash;
    - never overwrite the live file: rename it to the next unused `.bakN`, check that this
      renamed file equals the first backup, then rename `.new` to the live name. Every
-     create and rename here must fail when its target exists.
+     create and rename here must fail when its target exists;
+   - last, compare the renamed file with the first backup once more: if it changed, an
+     editor saved into it during the swap, so show them the change, which the game does not
+     load yet.
    If a step fails, stop. Undo only what this run did: rename back the exact file it
    renamed, if the live name is free, and delete `.new` only if this run created it.
    Delete no backup, and say what happened and which files are there.
