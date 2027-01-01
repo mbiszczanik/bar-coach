@@ -115,6 +115,7 @@ follows it.
 ## Checks
 
 `mise run check` runs the offline lane CI runs (personal-data scan, CLI start, pytest);
-`mise run check:fast` runs the scan and the CLI start only. Run both inside the project
-venv. Both need no credentials and no network. The scan needs `.personal-patterns`; CI, which has none, sets
+`mise run check:fast` runs the scan and the CLI start only. Both use the main
+checkout's `.venv` when it exists, from a worktree too; otherwise `python` from PATH. Both need
+no credentials and no network. The scan needs `.personal-patterns`; CI, which has none, sets
 `CHECK_PRIVACY_NO_PATTERNS=1`.

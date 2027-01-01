@@ -1,5 +1,8 @@
 # Same commands as CI (.github/workflows/ci.yml). No [tools]: CI pins Python with setup-python.
-# Run inside the project venv so `python` is its interpreter.
+# Uses the main checkout's .venv when it exists, from worktrees too; otherwise (CI) `python` comes from PATH.
+
+[env]
+_.python.venv = "{{ exec(command='git rev-parse --path-format=absolute --git-common-dir') }}/../.venv"
 
 [tasks."check:privacy"]
 description = "Personal-data scan over every tracked file"
