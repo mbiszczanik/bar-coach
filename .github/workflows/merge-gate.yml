@@ -1,0 +1,41 @@
+name: merge-gate
+
+# pull_request_target: this file and tools/merge_gate.py come from main, so a pull request cannot change its own gate.
+# Never check out or run the pull request's code here.
+on:
+  pull_request_target:
+    # edited: the gate reads the pull request text.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+
+concurrency:
+  group: merge-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge-gate:
+    runs-on: ubuntu-slim
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      # The tests run in the ci workflow. The gate itself fails when they are red or missing.
+      - name: Wait for the tests
+        run: |
+          for _ in $(seq 80); do
+            sleep 15
+            finished=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD/check-runs?per_page=100" --jq \
+              '[.check_runs[] | select(.name == "test" or .name == "test-windows")] | (map(.name) | unique | length) == 2 and all(.status == "completed")')
+            if [ "$finished" = true ]; then break; fi
+          done
+      - run: python3 -I tools/merge_gate.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --require test --require test-windows
