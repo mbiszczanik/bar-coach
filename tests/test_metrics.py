@@ -241,6 +241,28 @@ def test_composition_counts_started_units_and_kills_by_team():
     assert team_checkpoint(ev, 1, 480, 300)["first_t2_s"] == pytest.approx(5000 / FPS)
 
 
+def test_deliberate_removals_are_not_losses():
+    defs = [
+        {"definitionID": 1, "metalCost": 100, "weaponCount": 1, "isCommander": False, "isMetalExtractor": False, "unitGroup": "weapon"},
+        {"definitionID": 2, "metalCost": 50, "weaponCount": 0, "isCommander": False, "isMetalExtractor": True, "unitGroup": "metal"},
+    ]
+    created = [{"teamID": 1, "unitID": u, "definitionID": 1, "frame": 100, "completed": 0} for u in range(10, 20)]
+    created += [{"teamID": 1, "unitID": u, "definitionID": 2, "frame": 100, "completed": 0} for u in (20, 21)]
+    killed = [_killed(1, unit, 1, 300, attackerID=None, weaponDefinitionID=cause)
+              for unit, cause in ((10, -10), (11, -12), (12, -16), (13, -20), (14, -21), (17, -22), (19, -19))]
+    killed += [
+        _killed(1, 20, 2, 300, attackerTeam=1, weaponDefinitionID=-12),   # mex reclaimed for an upgrade
+        _killed(1, 15, 1, 400, attackerTeam=2),                           # enemy kill
+        _killed(1, 18, 1, 400, attackerTeam=2, weaponDefinitionID=-12),   # reclaimed by an enemy: a loss
+        _killed(1, 16, 1, 400, attackerID=None),                          # chained death explosion: still a loss
+    ]
+    ev = _tiny(defs, created, killed, ts=[_ts(1, 0), _ts(1, 9000)], ex=[],
+               players=[{"teamID": 1, "allyTeamID": 0}, {"teamID": 2, "allyTeamID": 1}])
+    m = team_checkpoint(ev, 1, 300, None)
+    assert m["metal_lost"] == 300 and m["units_lost"] == 3
+    assert m["mex_count"] == 1
+
+
 def test_commander_alive_gives_null_commander_died_s():
     defs = [{"definitionID": 9, "metalCost": 2500, "weaponCount": 1, "isCommander": True, "isMetalExtractor": False, "unitGroup": ""}]
     created = [{"teamID": 1, "unitID": 10, "definitionID": 9, "frame": 0, "completed": 0}]
