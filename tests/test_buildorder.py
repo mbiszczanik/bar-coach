@@ -18,6 +18,10 @@ DEFS = {   # definition name -> (display name, isCommander)
     "armlab": ("Bot Lab", False),
     "armvp": ("Vehicle Plant", False),
     "cormex": ("Metal Extractor", False),
+    "cor_hat_viking": ("Viking Helmet", False),
+    "arm_necklace_xmas_santabag": ("Cosmetic", False),
+    "xmasball1_1": ("Xmas ball", False),
+    "critter_gull": ("Seagull", False),
 }
 DEF_ID = {name: i for i, name in enumerate(DEFS, 1)}
 NAMES = {d: n for d, (n, _) in DEFS.items()}
@@ -56,6 +60,14 @@ def test_build_sequence_skips_the_commander_and_stops_before_until():
     ev = ev_of({1: ("armcom", [(4.0, "armmex"), (59.9, "armwin"), (60.0, "armlab"), (61.0, "armwin")])})
     assert build_sequence(ev, 1, 60) == [(4.0, "armmex"), (59.9, "armwin")]
     assert build_sequence(ev, 2, 60) == []
+
+
+def test_build_sequence_leaves_out_cosmetics_decorations_and_critters():
+    ev = ev_of({1: ("armcom", [(0.5, "cor_hat_viking"), (1.0, "arm_necklace_xmas_santabag"), (4.0, "armmex"),
+                               (5.0, "xmasball1_1"), (6.0, "critter_gull"), (20.0, "armvp")])})
+    assert build_sequence(ev, 1, 60) == [(4.0, "armmex"), (20.0, "armvp")]
+    assert team_faction(ev, 1) == "arm"
+    assert team_opening(ev, 1) == "veh"
 
 
 def test_summarize_consensus_deviations_only_me_and_counts():

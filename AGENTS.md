@@ -5,7 +5,7 @@
 bar-coach coaches one Beyond All Reason player on their 8v8 matches. It fetches the
 player's matches from the Gex API, computes checkpoint metrics deterministically and
 benchmarks them against players on the same map position and in the same match. You run
-it through the CLI and the four skills in `skills/`, and you never estimate a number the
+it through the CLI and the five skills in `skills/`, and you never estimate a number the
 CLI does not print.
 
 ## Setup
@@ -80,6 +80,7 @@ skipped without it; the Linux CI job installs it.
 | `analyze` | Coaching on one match (default: the latest). |
 | `trends` | After `sync` with new matches: recurring weaknesses and strengths per position; updates the player model. |
 | `buildorder` | Questions about the opening or what to build first on a position; on request, writes a `## Practice build order` section into `state/player-model.md`. |
+| `reference` | On request: study a set of strong players in the separate root `data/reference` (fetch, compute, explore, trends, analyze, buildorder) and draft playbooks from the top quartile's builds. |
 
 The skills name no model or tool. An agent without skill support reads `skills/<name>/SKILL.md` and
 follows it.
