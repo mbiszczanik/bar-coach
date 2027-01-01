@@ -56,7 +56,7 @@ command of this skill:
   # bash
   BARCOACH_USER_ID=$(sed -n '<n>p' <root>/ids.txt) python -m barcoach <subcommand> ... > <root>/out/<file> 2>&1
   # PowerShell
-  $prev = $env:BARCOACH_USER_ID; try { $env:BARCOACH_USER_ID = (Get-Content <root>/ids.txt)[<n> - 1]; python -m barcoach <subcommand> ... *> <root>/out/<file>; $code = $LASTEXITCODE } finally { $env:BARCOACH_USER_ID = $prev }; exit $code
+  $prev = $env:BARCOACH_USER_ID; try { $env:BARCOACH_USER_ID = @(Get-Content <root>/ids.txt)[<n> - 1]; python -m barcoach <subcommand> ... *> <root>/out/<file>; $code = $LASTEXITCODE } finally { $env:BARCOACH_USER_ID = $prev }; exit $code
   ```
 
   Both forms give the user's own id back afterwards, also when the command
@@ -74,12 +74,24 @@ command of this skill:
 1. Choose the players, one of two ways, and say which one you used:
 
    - The user names them: take the id from the user's database when the
-     player is in it (no request). Otherwise, with the approval above, run
-     `python -m barcoach resolve-user <name>` with its output sent to
-     `<root>/out/`; it takes no `--root`. The name is the one the user typed.
-     When the output holds one match, keep its id for the list with a command
-     that prints nothing. When it holds several, give the user the path of
-     the output file and ask which line is meant.
+     player is in it (no request). Otherwise, with the approval above, ask the
+     user to save the names in `<root>/names.txt`, one per line, and look each
+     one up by its line number, so that no name stands in the command:
+
+     ```
+     # bash
+     python -m barcoach resolve-user -- "$(sed -n '<n>p' <root>/names.txt | tr -d '\r')" > <root>/out/<file> 2>&1
+     # PowerShell
+     python -m barcoach resolve-user -- @(Get-Content <root>/names.txt)[<n> - 1] *> <root>/out/<file>
+     ```
+
+     `resolve-user` takes no `--root`. Check first, with a command that prints
+     only the count, that the file has the expected number of lines. If the
+     user does not make the file or you cannot read a name this way, skip the
+     lookup and say so; never type the name into a command instead. When the
+     output holds one match, keep its id for the list with a command that
+     prints nothing. When it holds several, give the user the path of the
+     output file and ask which line is meant.
    - The user asks for the strongest players they have met: a script reads the
      user's database read-only (`data/barcoach.db`, tables `player` and
      `match`), takes the players with the highest skill value in their latest
@@ -151,8 +163,10 @@ command of this skill:
      than 10 matches there with that faction and opening. Run it again as the
      next player step 4 listed on that position; skip the filter only when
      none of them has enough.
-   - "only N top-quartile ... teams": the root has too few reference teams
-     for that filter; skip it.
+   - "only N top-quartile ... teams": too few reference teams are left for
+     that filter. The player the command ran as is left out of them, so the
+     count differs per player: run it again as each other player step 4 listed
+     on that position, and skip the filter only when all of them exit 6.
 
 6. Draft playbooks under `<root>/playbooks/<map-slug>/<spot-slug>.md`
    (`docs/playbooks.md`). Rewrite each Lua step of step 5 as a YAML entry
@@ -180,8 +194,12 @@ command of this skill:
      these players and comes with an above-average win rate is not a weakness
      signal at that checkpoint; say so.
    - `buildorder`: what the consensus opening is on the positions the user
-     plays, and where the user's own opening differs (run the `buildorder`
-     skill on the user's data for that).
+     plays, and where the user's own opening differs. For that, run
+     `buildorder` on the user's data with the same map, position, faction,
+     opening and `--until` as in step 5. Its reference group is the top
+     quartile of the user's own lobbies, not of this study, so label every
+     difference it prints "against your own lobbies" and never present it as a
+     difference from the study's build.
    - The sample behind each of the three: how many players, matches, maps and
      which period, counted only from the matches that went into it. For the
      root as a whole, count the matches that have computed metrics (table
