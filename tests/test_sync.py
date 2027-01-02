@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import httpx
 import pytest
 
-from barcoach.gex import GexClient
+from barcoach.gex import GexClient, GexError
 from barcoach.raw import RawStore
 from barcoach.store import SchemaError, Store
 from barcoach.sync import SyncReport, sync
@@ -389,6 +389,38 @@ def test_missing_processing_key_fails_loudly(cfg, fake_time):
     with Store(cfg.db_path) as store, make_client(cfg, fake, fake_time) as client:
         with pytest.raises(SchemaError, match="processing"):
             sync(cfg, client, raw, store)
+
+
+def _one_match_client(cfg, fake_time, status, payload, game_events):
+    calls = []
+
+    def handler(request):
+        calls.append(request.url)
+        if request.url.path.startswith("/api/game-event/"):
+            return httpx.Response(200, json=game_events)
+        return httpx.Response(status, json=payload)
+
+    return make_client(cfg, type("F", (), {"handler": staticmethod(handler)}), fake_time), calls
+
+
+def test_sync_one_match_fetches_only_that_match(cfg, fake_time, user_matches, game_events):
+    m = next(x for x in user_matches if x["id"] == PROCESSED_8V8)
+    client, calls = _one_match_client(cfg, fake_time, 200, m, game_events)
+    with client, Store(cfg.db_path) as store:
+        report = sync(cfg, client, RawStore(cfg.raw_dir), store, game_id=PROCESSED_8V8)
+        assert store.match(PROCESSED_8V8)["events_available"] == 1
+        assert len(store.players(PROCESSED_8V8)) == len(m["players"])
+    assert [u.path for u in calls] == [f"/api/match/{PROCESSED_8V8}", f"/api/game-event/{PROCESSED_8V8}"]
+    assert {"includeTeams", "includeAllyTeams", "includePlayers"} <= set(calls[0].params)
+    assert report.events_fetched == 1
+
+
+def test_sync_one_match_refuses_an_unknown_or_wrong_match(cfg, fake_time, user_matches, game_events):
+    other = next(x for x in user_matches if x["id"] != PROCESSED_8V8)
+    for status, payload, error in ((204, None, GexError), (200, other, SchemaError)):
+        client, _ = _one_match_client(cfg, fake_time, status, payload, game_events)
+        with client, Store(cfg.db_path) as store, pytest.raises(error):
+            sync(cfg, client, RawStore(cfg.raw_dir), store, game_id=PROCESSED_8V8)
 
 
 def test_summary_mentions_budget_when_exhausted():

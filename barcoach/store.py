@@ -421,6 +421,11 @@ class Store:
             (user_id, limit),
         ).fetchall()
 
+    def user_ids_by_name(self, name: str) -> list[int]:
+        """Every user id that played a stored match as `name` (ASCII case ignored)."""
+        rows = self._db.execute("SELECT DISTINCT user_id FROM player WHERE name = ? COLLATE NOCASE", (name,))
+        return [r["user_id"] for r in rows]
+
     def my_team(self, game_id: str, user_id: int) -> int | None:
         """This user's team_id in the given match, or None if they didn't play in it."""
         row = self._db.execute(

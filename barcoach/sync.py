@@ -82,10 +82,19 @@ def _has_team_stats(raw: RawStore, game_id: str) -> bool:
     return raw.has_team_stats(game_id)
 
 
-def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store) -> SyncReport:
+def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store, *, game_id: str | None = None) -> SyncReport:
+    """Sync the user's history, or only match `game_id` (anyone's) when given."""
     report = SyncReport()
 
-    history = client.user_matches(cfg.user_id)
+    if game_id is None:
+        history = client.user_matches(cfg.user_id)
+    else:
+        m = client.match(game_id)
+        if m is None:
+            raise GexError(f"Gex does not know match {game_id}")
+        if not isinstance(m, dict) or m.get("id") != game_id:
+            raise SchemaError(f"match {game_id}: the answer is not that match")
+        history = [m]
     history.sort(key=lambda m: m.get("startTime") or "", reverse=True)
     report.matches_seen = len(history)
 

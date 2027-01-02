@@ -8,6 +8,7 @@ import pytest
 
 from barcoach import cli
 from barcoach.explore import LEAD_PCT_MARGIN
+from tests.conftest import PROCESSED_8V8
 
 
 def test_resolve_user_prints_matches(capsys, monkeypatch):
@@ -1098,3 +1099,26 @@ def test_widget_command_is_registered(capsys) -> None:
         cli.main(["widget", "--help"])
     assert e.value.code == 0
     assert "--map" in capsys.readouterr().out
+
+
+def test_analyze_player_coaches_someone_else_in_a_watched_match(capsys, monkeypatch, tmp_path, fixture_raw):
+    import json
+    from tests.conftest import FULL_MATCH
+
+    monkeypatch.setenv("BARCOACH_USER_ID", "999999")   # in no stored match
+    _seed_full_match_db(tmp_path, fixture_raw)
+    args = ["analyze", FULL_MATCH, "--root", str(tmp_path), "--json"]
+    assert cli.main(args) == 6
+    capsys.readouterr()
+    assert cli.main([*args, "--player", "player101"]) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["match"]["my_name"] == "Player101"
+    assert cli.main([*args, "--player", "nobody"]) == 6
+    assert "'nobody'" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("bad", ["latest", "../x", PROCESSED_8V8[:8], PROCESSED_8V8 + "/"])
+def test_sync_match_takes_only_a_full_id(bad, tmp_path):
+    with pytest.raises(SystemExit) as e:
+        cli.main(["sync", "--root", str(tmp_path), "--match", bad])
+    assert e.value.code == 2

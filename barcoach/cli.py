@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import time
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -67,6 +68,13 @@ def _budget(s: str) -> int:
     if not 1 <= n <= MAX_BUDGET:
         raise argparse.ArgumentTypeError(f"must be between 1 and {MAX_BUDGET}")
     return n
+
+
+def _game_id(s: str) -> str:
+    """A full Gex match id; it becomes a URL path and a folder name."""
+    if not re.fullmatch(r"[0-9a-f]{32}", s):
+        raise argparse.ArgumentTypeError("must be a full match id: 32 characters 0-9 a-f")
+    return s
 
 
 def _limit(s: str) -> int:
@@ -161,7 +169,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         print(str(e), file=sys.stderr)
         return 2
     with client_cm as client, Store(cfg.db_path) as store:
-        report = sync(cfg, client, raw, store)
+        report = sync(cfg, client, raw, store, game_id=args.match)
     print(report.summary())
     if report.matches_seen == 0:
         print("warning: no matches found -- is BARCOACH_USER_ID correct?", file=sys.stderr)
@@ -332,9 +340,18 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         print(str(e), file=sys.stderr)
         return 2
     with Store(cfg.db_path) as store:
+        if args.player is not None:
+            ids = store.user_ids_by_name(args.player)
+            if len(ids) != 1:
+                what = "no stored match has a player named" if not ids else f"{len(ids)} different players were named"
+                print(f"{what} {args.player!r}", file=sys.stderr)
+                return 6
+            cfg = replace(cfg, user_id=ids[0])
         hits = _resolve_game_id(store, cfg.user_id, args.match)
         if not hits:
-            print(f"no match for {args.match!r} among your matches -- run `matches` to list them", file=sys.stderr)
+            hint = ("among your matches -- run `matches` to list them" if args.player is None
+                    else f"among the stored matches of {args.player!r} -- fetch it with `sync --match <id>`")
+            print(f"no match for {args.match!r} {hint}", file=sys.stderr)
             return 6
         if len(hits) > 1:
             shown = ", ".join(h[:8] for h in hits[:5])
@@ -587,6 +604,8 @@ def build_parser() -> argparse.ArgumentParser:
     sy = sub.add_parser("sync", help="fetch your matches and events from Gex")
     sy.add_argument("--root", help="repo root (defaults to this checkout)")
     sy.add_argument("--budget", type=_budget, default=None, help="max requests this run")
+    sy.add_argument("--match", type=_game_id, metavar="ID",
+                    help="fetch only this match, also one you did not play (the id from its Gex page address)")
     sy.set_defaults(func=cmd_sync)
 
     co = sub.add_parser("compute", help="compute metrics and roles for synced matches")
@@ -612,6 +631,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="which cohort to lead with: spot (same position and map across your history; default when known), "
         "role (same role in this match), all (everyone else in this match). The others are still computed.",
     )
+    an.add_argument("--player", metavar="NAME", help="coach this player instead of you (exact name, case-insensitive)")
     an.add_argument("--json", action="store_true", help="machine-readable output for the analyze skill")
     an.add_argument("--rows", action="store_true", help="include per-metric rows in --json (large)")
     an.set_defaults(func=cmd_analyze)

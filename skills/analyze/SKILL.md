@@ -17,6 +17,12 @@ report does not contain. Below, "the user" is the player being coached.
    python -m barcoach analyze <match> --json
    ```
 
+   When the user asks about another player, or a match they only watched, add
+   `--player <name>`. That player is then "the user" in the steps and rules below:
+   name them instead of saying "you", and skip steps 7 and 8 (the user cannot
+   answer for them); close with what the user can learn from that game. If the match
+   is not stored, tell the user to run the `sync` skill with its Gex match id.
+
    Exit 6: read stderr and act on it -- "no match" or "ambiguous prefix": run
    `python -m barcoach matches --limit 15`, show the list, ask
    which one; "no metrics": tell the user to run the `sync` skill first; a message
@@ -190,6 +196,6 @@ report does not contain. Below, "the user" is the player being coached.
 - Run `sync`, `compute` or `import-raw` from here; tell the user to run
   the `sync` skill if the match is missing or has no metrics.
 - Present more than three findings unprompted, or advise before asking.
-- Pass anything but the match ref, `--json`, `--cohort` and `--rows` to
+- Pass anything but the match ref, `--player`, `--json`, `--cohort` and `--rows` to
   `analyze` (use `--cohort` only if the user asks to lead with a different
   cohort; the default computes all of them).

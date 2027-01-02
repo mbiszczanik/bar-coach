@@ -22,10 +22,14 @@ matches.
 
 ## sync
 
-`sync [--budget N]`: fetch your match list and the events of every new, processed 8v8
+`sync [--budget N] [--match ID]`: fetch your match list and the events of every new, processed 8v8
 match into `data/raw` and the database. `--budget` caps the requests of this run,
 1 to 300 (default 60). Running out of budget is a normal outcome: re-run later to
 continue. Exit 3 when some event fetches failed.
+
+- `--match ID`: fetch only this match (two requests), also one you watched and did not
+  play. `ID` is the full id from the address of the match page on Gex. Its players join
+  the cohorts other matches are compared with; your `matches` and `trends` stay your own.
 
 ## compute
 
@@ -48,9 +52,12 @@ afterwards.
 
 ## analyze
 
-`analyze [MATCH] [--cohort spot|role|all] [--json] [--rows]`: benchmark one match.
+`analyze [MATCH] [--player NAME] [--cohort spot|role|all] [--json] [--rows]`: benchmark one match.
 
 - `MATCH`: a game id, a unique id prefix, or `latest` (default).
+- `--player NAME`: coach this player instead of you (exact name, case ignored). `MATCH`
+  is then looked up among the stored matches of that player, and "you" in the output
+  means that player. Exit 6 when no stored player or several had that name.
 - `--cohort`: which cohort leads. `spot` is everyone on your position and map across
   the stored history (default when your position is known), `role` the players with
   your role in this match, `all` everyone else in the match. The other cohorts are

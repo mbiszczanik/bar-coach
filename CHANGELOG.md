@@ -10,8 +10,11 @@ All notable changes to this project are documented here. The format follows
 
 - A `reference` skill: study a set of strong players in the separate data root `data/reference`, with the same commands as for your own matches, and draft playbooks from the top quartile's builds. It writes nothing into your own data.
 
+- `sync --match ID` fetches one match by its Gex id, also one you only watched, and `analyze --player NAME` coaches any player of a stored match (`docs/cli.md`).
+
 ### Changed
 
+- The project rule against fetching matches you did not play is gone; the request budget and rate limits stay (`docs/gex-api.md`).
 - The `buildorder` skill may copy the generated checklist config into the player's BAR data folder when the player allows it, after a backup and a comparison that keeps the player's own entries.
 
 ### Fixed
