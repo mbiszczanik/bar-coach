@@ -28,6 +28,7 @@ local function reset(opts)
 			if state.start then return state.start[1], 0, state.start[2] end
 		end,
 		GetViewGeometry = function() return 1920, 1080 end,
+		IsGUIHidden = function() return state.guiHidden or false end,
 	}
 	VFS = {
 		Include = function()
@@ -339,7 +340,7 @@ built(1, 4)
 built(2, 2)
 built(3)
 state.frame = 15 * 30
-check("hide timer starts when the last step is done, not at the first draw", draw() == "" and #textures == 0)
+check("hide timer starts when the last step is done, not at the first draw", draw():find("\n") == nil and #textures == 0)
 
 reset({ config = buildCfg, spectator = true })
 built(9)
@@ -380,7 +381,7 @@ widget:UnitCreated(0, 1, 0)
 at(121)
 check("skipped steps do not keep a finished build open", draw() ~= "")
 at(135)
-check("the panel hides after the last step although one was skipped", draw() == "")
+check("the panel hides after the last step although one was skipped", draw():find("\n") == nil)
 -- The step right before the current one is the skipped one: shown as missed, done once started.
 reset({ config = buildCfg })
 built(9)
@@ -472,12 +473,12 @@ built(9)
 widget:TextCommand("barcoach geo")
 check("a list with only bots shows it before any factory", shows("Bot Lab"))
 built(4)
-check("no block for the selected opening hides the panel", draw() == "")
+check("no block for the selected opening leaves only the button", draw():find("^<> GEO   0/0   [%d:]+$") ~= nil)
 check("the missing opening is reported", echoed("no build order for arm in list geo (veh)"))
 
 reset({ config = variantCfg })
 local okCor = pcall(built, 19)
-check("missing faction block does not fail", okCor and draw() == "")
+check("missing faction block does not fail", okCor and draw():find("^<> FRONT   0/0   [%d:]+$") ~= nil)
 check("missing faction block is reported", echoed("no build order for cor in list front (veh)"))
 os.remove(variantCfg)
 
@@ -503,10 +504,81 @@ reset({ config = factionCfg })
 at(60)
 built(9)
 at(80)
-check("a held reminder does not show after its time", draw() == "")
+check("a held reminder does not show after its time", not shows("only"))
 widget:TextCommand("barcoach typo")
 check("an unknown faction value is reported", echoed("list typo, reminder 1:00: faction must be arm, cor or leg"))
 os.remove(factionCfg)
+
+-- A click on the panel header cycles through the alternatives of one position that the player's faction can use.
+local altCfg = os.tmpname()
+f = io.open(altCfg, "w")
+local function armBuild(unit)
+	return 'build = { arm = { { unit = "armmex", count = 1, by = "0:30" }, { unit = "' .. unit .. '", count = 1, by = "2:00" } } }'
+end
+f:write('return { position = "tech", lists = {\n'
+	.. ' tech = { { at = "1:00", text = "shared" }, ' .. armBuild("armlab") .. ' },\n'
+	.. ' tech_fast = { alternativeTo = "tech", { at = "1:00", text = "shared" }, { at = "1:00", text = "fastonly" }, '
+	.. armBuild("armvp") .. ' },\n'
+	.. ' tech_wind = { alternativeTo = "tech", ' .. armBuild("armwin") .. ' },\n'
+	.. ' tech_cor = { alternativeTo = "tech", build = { cor = { { unit = "cormex", count = 1, by = "0:30" } } } },\n'
+	.. ' tech_sea = { ' .. armBuild("armrad") .. ' } } }\n')
+f:close()
+local hx, hy = 1920 * 0.78 + 50, 1080 * 0.9 - 5 -- inside the header
+reset({ config = altCfg })
+check("no click before the panel is drawn", widget:MousePress(hx, hy, 1) == false)
+built(9)
+built(1)
+check("the header shows that it can be clicked", shows("<> TECH   1/3") and shows("Bot Lab"))
+check("a click beside the header goes to the game", widget:MousePress(hx - 100, hy, 1) == false)
+check("a click below the header goes to the game", widget:MousePress(hx, hy - 60, 1) == false)
+check("another mouse button goes to the game", widget:MousePress(hx, hy, 3) == false)
+state.guiHidden = true
+check("a hidden interface takes no click", widget:MousePress(hx, hy, 1) == false)
+state.guiHidden = false
+check("ignored clicks change nothing", shows("<> TECH   "))
+at(60)
+check("a click on the header is handled", widget:MousePress(hx, hy, 1) == true)
+check("the click shows the alternative", shows("<> TECH_FAST   2/3") and shows("Vehicle Plant"))
+check("the click keeps what is built", shows("-30 s"))
+at(61)
+local _, repeats = draw():gsub("shared", "")
+check("a shared reminder does not show twice", repeats == 1)
+check("a reminder only the alternative has shows", shows("fastonly"))
+widget:MousePress(hx, hy, 1)
+check("the next click skips another faction's list", shows("<> TECH_WIND   "))
+widget:MousePress(hx, hy, 1)
+check("the last alternative returns to the first list", shows("<> TECH   "))
+widget:TextCommand("barcoach tech_sea")
+check("a list without alternatives keeps the button", shows("<> TECH_SEA   1/1"))
+check("its click is taken and changes nothing", widget:MousePress(hx, hy, 1) == true and shows("<> TECH_SEA   1/1"))
+widget:TextCommand("barcoach tech")
+built(3)
+state.frame = 300 * 30
+check("the button stays after the last step", shows("<> TECH   1/3") and #textures == 0)
+check("and still switches then", widget:MousePress(hx, hy, 1) == true and shows("<> TECH_FAST   2/3"))
+reset({ config = altCfg })
+built(19)
+check("without steps for the faction the button offers the list that has them", shows("<> TECH   0/1"))
+widget:MousePress(hx, hy, 1)
+check("and the click shows it", shows("<> TECH_COR   1/1"))
+reset({ config = altCfg, spectator = true })
+built(9)
+draw()
+check("a spectator's click goes to the game", widget:MousePress(hx, hy, 1) == false)
+os.remove(altCfg)
+
+-- Six queued units must not push the next building out of the panel.
+local queueCfg = os.tmpname()
+f = io.open(queueCfg, "w")
+f:write('return { position = "front", lists = { front = { build = { arm = { { unit = "armmex", count = 1, by = "0:10" },\n')
+for n = 1, 6 do f:write('{ unit = "armcv", count = ' .. n .. ', by = "0:5' .. n .. '" },\n') end
+f:write('{ unit = "armlab", count = 1, by = "1:30" }, { unit = "armwin", count = 1, by = "2:00" } } } } } }\n')
+f:close()
+reset({ config = queueCfg })
+built(9)
+built(1)
+check("a queue of units does not hide the next building", shows("Bot Lab") and #textures == 8)
+os.remove(queueCfg)
 
 if failures > 0 then
 	os.exit(1)

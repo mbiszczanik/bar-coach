@@ -66,7 +66,7 @@ LEVER_KEYS = frozenset({"constraint", "do"})
 ALLOWED_KEYS = frozenset({"id", "stage", "target_s", "note", "optional", "variant"})
 VARIANT_KEYS = frozenset({"name", "when", "unless", "note"})
 DATA_TARGET_MIN_N = 5   # fewer top-cohort teams than this reached the milestone -> no data target
-TOP_KEYS = frozenset({"milestones", "variants", "levers", "map", "spots", "reminders", "build"})
+TOP_KEYS = frozenset({"milestones", "variants", "levers", "map", "alternative_to", "spots", "reminders", "build"})
 SPOT_KEYS = frozenset({"x", "z"})
 REMINDER_KEYS = frozenset({"at", "text", "faction"})
 STEP_KEYS = frozenset({"unit", "count", "by"})
@@ -135,6 +135,7 @@ class Playbook:
     variants: tuple[Variant, ...] = ()
     levers: tuple[Lever, ...] = ()
     map_name: str | None = None
+    alternative_to: str | None = None
     spots: tuple[tuple[float, float], ...] = ()
     reminders: tuple[Reminder, ...] = ()
     build: Build | None = None
@@ -232,6 +233,7 @@ def parse_playbook(text: str, path: Path) -> Playbook:
     extra: dict[str, list[tuple[int, int, str]]] = {"spots": [], "reminders": [], "build": []}
     top_line: dict[str, int] = {}
     map_name: str | None = None
+    alternative_to: str | None = None
     section: str | None = None          # None (before the first key) | one of TOP_KEYS
     header_line: int | None = None
     variants_line: int | None = None
@@ -260,6 +262,10 @@ def parse_playbook(text: str, path: Path) -> Playbook:
                 if not value:
                     raise err("map needs the in-game map name after the colon", lineno)
                 map_name = value
+            elif key == "alternative_to":
+                if not value:
+                    raise err("alternative_to needs the other playbook's file name without .md", lineno)
+                alternative_to = value
             elif value:
                 raise err(f"{key}: nothing may follow the colon", lineno)
             section, current = key, None
@@ -273,8 +279,8 @@ def parse_playbook(text: str, path: Path) -> Playbook:
             continue
         if section is None:
             raise err("expected 'milestones:'", lineno)
-        if section == "map":
-            raise err("unexpected line after 'map:'", lineno)
+        if section in ("map", "alternative_to"):
+            raise err(f"unexpected line after '{section}:'", lineno)
         if section in extra:
             if indent <= header_indent and not stripped.startswith("- "):
                 raise err(f"unknown key {key!r} (allowed: {', '.join(sorted(TOP_KEYS))})", lineno)
@@ -406,6 +412,7 @@ def parse_playbook(text: str, path: Path) -> Playbook:
         ))
     pb = Playbook(
         path=path, items=tuple(items), variants=tuple(variants), levers=tuple(levers), map_name=map_name,
+        alternative_to=alternative_to,
         spots=_parse_spots(extra["spots"], err), reminders=_parse_reminders(extra["reminders"], err),
         build=_parse_build(extra["build"], err) if "build" in top_line else None,
     )

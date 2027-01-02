@@ -28,7 +28,8 @@ local spGetSpectatingState = Spring.GetSpectatingState
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local BEEP = "sounds/ui/beep4.wav"
 
-local config, checks, shown = nil, {}, {}
+local config, checks = nil, {}
+local shown = {} -- by reminder text, kept across list switches: a shared reminder shows once
 -- Reminder and energy warning keep separate lines, so one never hides the other.
 local banners = { reminder = { y = 0.72 }, warning = { y = 0.66 } }
 local fullCount = 0
@@ -42,6 +43,7 @@ local reached = {} -- reached[defID][n]: game time the n-th unit of that def was
 -- The first factory names the opening; a list may hold one build variant per opening.
 local OPENINGS = { armlab = "bots", corlab = "bots", leglab = "bots", armvp = "veh", corvp = "veh", legvp = "veh" }
 local opening = nil
+local header -- the drawn button's rectangle and the list a click on it selects, if any
 local FACTIONS = { arm = true, cor = true, leg = true }
 
 local function openingOf(defID)
@@ -94,6 +96,17 @@ local function buildEntryError(e)
 	end
 end
 
+-- A list's build steps for the player's faction (nil without any), and the opening they belong to.
+local function buildEntries(list)
+	local blocks, variant = list.build, nil
+	if blocks.veh or blocks.bots then
+		variant = opening or (blocks.veh and "veh" or "bots")
+		blocks = blocks[variant]
+	end
+	local entries = type(blocks) == "table" and blocks[faction]
+	return type(entries) == "table" and entries or nil, variant
+end
+
 -- Resolves the active list's build order for the player's faction; waits until the faction is known.
 local function selectBuild()
 	build = { steps = {} }
@@ -101,13 +114,10 @@ local function selectBuild()
 	if type(list) ~= "table" or type(list.build) ~= "table" or not faction then
 		return
 	end
-	local blocks, label = list.build, activeList
-	if blocks.veh or blocks.bots then
-		build.opening = opening or (blocks.veh and "veh" or "bots")
-		blocks, label = blocks[build.opening], activeList .. " (" .. build.opening .. ")"
-	end
-	local entries = type(blocks) == "table" and blocks[faction]
-	if type(entries) ~= "table" then
+	local entries, variant = buildEntries(list)
+	local label = variant and activeList .. " (" .. variant .. ")" or activeList
+	build.opening = variant
+	if not entries then
 		Spring.Echo("bar-coach checklist: no build order for " .. faction .. " in list " .. label)
 		return
 	end
@@ -148,7 +158,7 @@ local function selectList(name)
 		Spring.Echo("bar-coach checklist: no list named " .. tostring(name))
 		return
 	end
-	checks, shown = {}, {}
+	checks = {}
 	for _, item in ipairs(list) do
 		local at = parseTime(item.at)
 		if at and item.text then
@@ -162,6 +172,27 @@ local function selectList(name)
 	Spring.Echo("bar-coach checklist: list " .. name .. ", " .. #checks .. " reminders")
 	activeList = name
 	selectBuild()
+end
+
+-- The build orders of this position with steps for the player's faction: the active one's place among them (0 when
+-- it has none), how many there are, and the list a click selects (nil without another one).
+local function alternatives()
+	local base = config.lists[activeList].alternativeTo or activeList
+	local names, place = {}, 0
+	for name, list in pairs(config.lists) do
+		if type(name) == "string" and type(list) == "table" and (name == base or list.alternativeTo == base)
+			and type(list.build) == "table" and buildEntries(list) then
+			names[#names + 1] = name
+		end
+	end
+	table.sort(names)
+	for i, name in ipairs(names) do
+		if name == activeList then
+			place = i
+		end
+	end
+	local other = names[place % math.max(#names, 1) + 1]
+	return place, #names, other ~= activeList and other or nil
 end
 
 local function show(kind, text, seconds)
@@ -286,13 +317,13 @@ function widget:GameFrame(frame)
 	end
 	local now = spGetGameSeconds()
 	local showSeconds = config.showSeconds or 12
-	for i, check in ipairs(checks) do
-		if not shown[i] and now >= check.at then
+	for _, check in ipairs(checks) do
+		if not shown[check.text] and now >= check.at then
 			if now >= check.at + showSeconds then
-				shown[i] = true
+				shown[check.text] = true
 			elseif check.faction == nil or check.faction == faction then
 				-- Another faction's reminder waits here: the faction may become known while it is due.
-				shown[i] = true
+				shown[check.text] = true
 				show("reminder", check.text, showSeconds)
 			end
 		end
@@ -385,22 +416,23 @@ local function fitName(name, suffix, maxWidth, size)
 end
 
 local function drawBuildPanel(now, size)
+	header = nil
 	local steps = build.steps
-	if spectator or #steps == 0 then
+	if spectator or not activeList or not faction then
 		return
 	end
 	local cur = build.current
-	if not cur and now > (build.allDoneAt or now) + HIDE_AFTER_DONE then
-		return
-	end
-	-- The step before the current one, the current one, then the unfinished ones after it.
-	local rows, maxRows = { math.max(1, (cur or #steps + 1) - 1) }, config.showBuild or 4
-	for i = rows[1] + 1, #steps do
-		if #rows >= maxRows then
-			break
-		end
-		if not steps[i].doneAt then
-			rows[#rows + 1] = i
+	local rows, maxRows = {}, config.showBuild or 8
+	if #steps > 0 and (cur or now <= (build.allDoneAt or now) + HIDE_AFTER_DONE) then
+		-- The step before the current one, the current one, then the unfinished ones after it.
+		rows[1] = math.max(1, (cur or #steps + 1) - 1)
+		for i = rows[1] + 1, #steps do
+			if #rows >= maxRows then
+				break
+			end
+			if not steps[i].doneAt then
+				rows[#rows + 1] = i
+			end
 		end
 	end
 	-- Fractions of the screen; buildPanel = { x, y } in the config moves the panel's top-left corner.
@@ -409,7 +441,18 @@ local function drawBuildPanel(now, size)
 	local rowH, width = size * 1.5, size * 17
 	gl.Color(0, 0, 0, 0.55)
 	gl.Rect(x, y - rowH * (#rows + 1), x + width, y)
-	panelText(string.upper(activeList or "") .. " - opening   " .. clock(now), x + size * 0.4, y - rowH * 0.5, size, WHITE)
+	-- The button stays when the steps are gone or there is nothing to switch to (then grey).
+	local place, total, other = alternatives()
+	header = { x1 = x, y1 = y - rowH, x2 = x + width, y2 = y, list = other }
+	if other then
+		gl.Color(0.3, 0.6, 1, 0.35)
+	else
+		gl.Color(1, 1, 1, 0.12)
+	end
+	gl.Rect(x, y - rowH, x + width, y)
+	local title = fitName("<> " .. string.upper(activeList), "   " .. place .. "/" .. total .. "   " .. clock(now),
+		width - size * 0.8, size)
+	panelText(title, x + size * 0.4, y - rowH * 0.5, size, other and WHITE or GREY)
 	for row, i in ipairs(rows) do
 		local step = steps[i]
 		local def = UnitDefs[step.defID] or {}
@@ -442,6 +485,18 @@ local function drawBuildPanel(now, size)
 		panelText(clock(step.by) .. "  " .. diff, x + size * 12, rowY, size, color)
 	end
 	gl.Color(1, 1, 1, 1)
+end
+
+-- A left click on the button shows the position's next build order; clicks beside it go to the game.
+function widget:MousePress(mx, my, button)
+	if button ~= 1 or not header or Spring.IsGUIHidden()
+		or mx < header.x1 or mx > header.x2 or my < header.y1 or my > header.y2 then
+		return false
+	end
+	if header.list then
+		selectList(header.list)
+	end
+	return true -- also with nothing to switch to, so the click gives no order on the map behind
 end
 
 function widget:DrawScreen()

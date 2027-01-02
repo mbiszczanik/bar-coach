@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Checklist reminders take an optional `faction` (`arm`, `cor` or `leg`): the widget shows such a reminder only to a player of that faction (`docs/playbooks.md`, `docs/widget.md`).
+- The checklist widget switches between alternative build orders of one position with a click on the build order panel's header, which now stays on screen for the whole game and shows how many there are. A playbook names the one it is an alternative to with `alternative_to` (`docs/playbooks.md`, `docs/widget.md`).
 - A `reference` skill: study a set of strong players in the separate data root `data/reference`, with the same commands as for your own matches, and draft playbooks from the top quartile's builds. It writes nothing into your own data.
 - `losses` command: what destroyed your structures and constructors in one match, when, and from what distance against that unit's weapon range (`docs/cli.md`).
 
@@ -16,11 +17,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The build order panel shows 8 steps at once instead of 4, so a queue of units no longer hides the next buildings. A config that sets `showBuild` keeps its own number.
 - The project rule against fetching matches you did not play is gone; the request budget and rate limits stay (`docs/gex-api.md`).
 - New `widget --install FILE --to LIVE` puts a generated checklist config in the BAR data folder: it keeps backups, prints every difference, overwrites nothing and stops when an entry of yours would be lost (`docs/cli.md`). The `buildorder` skill may run it when the player allows it.
 
 ### Fixed
 
+- Switching the checklist to another list no longer shows a reminder a second time when both lists hold it.
 - Checklist widget: one skipped build step no longer blocks the panel. Once it is 30 s late and a later step is done, the panel moves on, and steps already done no longer take the place of the next ones (`docs/widget.md`).
 - `buildorder` no longer counts worn cosmetics (hats, necklaces), seasonal decorations and critters as build steps. A hat of another faction could enter the `--lua` fragment, and a playbook made from it was rejected by `render` and `widget`.
 - `metal_lost`, `units_lost`, `metal_lost_share` and `trade_ratio` no longer count units the player removed on purpose (reclaimed, self-destructed, cancelled in the factory), unfinished builds that decayed, or units the game removed after a player left; a unit an enemy reclaimed still counts.
