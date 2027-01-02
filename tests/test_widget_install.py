@@ -45,7 +45,9 @@ def files(tmp_path):
 
 
 def folder(live: Path) -> dict[str, str]:
-    return {p.name.removeprefix("barcoach_checklist.lua"): p.read_bytes().decode() for p in live.parent.iterdir()}
+    """Every file by suffix, without the empty lock file: Windows refuses to read it while it is locked."""
+    return {p.name.removeprefix("barcoach_checklist.lua"): p.read_bytes().decode() for p in live.parent.iterdir()
+            if p.suffix != ".lock"}
 
 
 def run(source, live, *extra) -> int:
@@ -94,9 +96,9 @@ def test_leftover_new_file_stops(files, capsys):
     assert ".new exists" in capsys.readouterr().err
 
 
-def test_second_run_that_stages_first_leaves_no_backup(files, monkeypatch):
+def test_new_file_that_appears_late_leaves_no_backup(files, monkeypatch):
     source, live = files
-    # The other run creates its .new after this one has looked for it.
+    # Another program creates a .new after this run has looked for it.
     new = live.with_name(live.name + ".new")
     with pytest.raises(InstallError):
         install_config(source, live, say=lambda _: new.write_text("other run"))
@@ -144,7 +146,7 @@ def test_target_that_appears_during_the_installation_is_kept(files, monkeypatch,
     _fail_move(monkeypatch, lambda n, src, dst: live.write_text("editor") if n == 2 else None)
     assert run(source, live) == 7
     # The rollback may not overwrite the new file either, so it names the backup.
-    assert folder(live) == {"": "editor", ".bak1": OLD, ".bak2": OLD}
+    assert folder(live) == {"": "editor", ".bak1": OLD, ".bak2": OLD, ".new": NEW}
     assert "barcoach_checklist.lua.bak2" in capsys.readouterr().err
 
 
@@ -157,7 +159,7 @@ def test_failure_between_the_renames_rolls_back(files, monkeypatch, capsys):
 
     _fail_move(monkeypatch, before)
     assert run(source, live) == 7
-    assert folder(live) == {"": OLD, ".bak1": OLD}
+    assert folder(live) == {"": OLD, ".bak1": OLD, ".new": NEW}
     err = capsys.readouterr().err
     assert "disk trouble" in err and "back in place" in err
 
@@ -171,7 +173,7 @@ def test_failed_rollback_names_the_backup(files, monkeypatch, capsys):
 
     _fail_move(monkeypatch, before)
     assert run(source, live) == 7
-    assert folder(live) == {".bak1": OLD, ".bak2": OLD}
+    assert folder(live) == {".bak1": OLD, ".bak2": OLD, ".new": NEW}
     assert "rename it back" in capsys.readouterr().err
 
 
@@ -184,7 +186,7 @@ def test_interrupt_between_the_renames_rolls_back(files, monkeypatch):
 
     _fail_move(monkeypatch, before)
     assert run(source, live) == 130
-    assert folder(live) == {"": OLD, ".bak1": OLD}
+    assert folder(live) == {"": OLD, ".bak1": OLD, ".new": NEW}
 
 
 def test_ctrl_c_during_the_swap_does_not_split_it(files, monkeypatch):
@@ -208,17 +210,39 @@ def test_staged_file_changed_before_the_swap_does_not_stay_live(files, monkeypat
     assert run(source, live) == 7
     assert folder(live) == {"": OLD, ".bak1": OLD, ".new": "broken {"}
     err = capsys.readouterr().err
-    assert "back in place" in err and "is kept in" in err
+    assert "back in place" in err and "barcoach_checklist.lua.new is left over" in err
 
 
-def test_second_run_keeps_its_staged_file_when_the_check_fails(files, monkeypatch, capsys):
+def test_second_run_during_the_check_is_refused(files, monkeypatch):
+    source, live = files
+    real, second = widget._move, []
+
+    def move(src, dst):
+        real(src, dst)
+        if dst == live:
+            with pytest.raises(InstallError, match="another installation may be running"):
+                install_config(source, live, say=second.append)
+            second.append("refused")
+
+    monkeypatch.setattr(widget, "_move", move)
+    assert run(source, live) == 0
+    assert second == ["refused"]
+    assert folder(live) == {"": NEW, ".bak1": OLD, ".bak2": OLD}
+    monkeypatch.undo()
+    assert run(source, live) == 0       # the lock is free again
+
+
+@pytest.mark.parametrize("stuck", [False, True])
+def test_new_config_that_cannot_be_read_back(files, monkeypatch, capsys, stuck):
     source, live = files
     new, real_move, real_read, swapped = live.with_name(live.name + ".new"), widget._move, Path.read_bytes, []
 
     def move(src, dst):
+        if stuck and src == live and swapped:
+            raise PermissionError("still in use")
         real_move(src, dst)
         if src == new:
-            swapped.append(new.write_bytes(NEW.encode()))       # a second run stages the same config
+            swapped.append(1)
 
     def read(path):
         if swapped and path == live:
@@ -229,9 +253,13 @@ def test_second_run_keeps_its_staged_file_when_the_check_fails(files, monkeypatc
     monkeypatch.setattr(Path, "read_bytes", read)
     assert run(source, live) == 7
     monkeypatch.undo()
-    assert folder(live) == {"": NEW, ".new": NEW, ".bak1": OLD, ".bak2": OLD}
     err = capsys.readouterr().err
-    assert "is not verified" in err and "the old config is in" in err
+    if stuck:
+        assert folder(live) == {"": NEW, ".bak1": OLD, ".bak2": OLD}
+        assert "not verified" in err and "not installed" not in err and "barcoach_checklist.lua.bak2" in err
+    else:
+        assert folder(live) == {"": OLD, ".bak1": OLD, ".new": NEW}
+        assert "not installed" in err and "back in place" in err and "barcoach_checklist.lua.new is left over" in err
 
 
 def test_save_into_the_staged_file_before_its_check_is_kept(files, monkeypatch, capsys):
@@ -250,15 +278,23 @@ def test_save_into_the_staged_file_before_its_check_is_kept(files, monkeypatch, 
     assert "barcoach_checklist.lua.new" in capsys.readouterr().err
 
 
-def test_failed_write_leaves_no_partial_file(files, monkeypatch):
+@pytest.mark.parametrize("nth, left", [(1, {".new": "editor"}), (2, {".new": NEW, ".bak1": "editor"})])
+def test_failed_write_deletes_nothing(files, monkeypatch, capsys, nth, left):
     source, live = files
+    calls = []
 
     def full(fd):
-        raise OSError("disk full")
+        calls.append(fd)
+        if len(calls) == nth:
+            live.with_name(live.name + list(left)[-1]).write_text("editor")
+            raise OSError("disk full")
 
     monkeypatch.setattr(widget.os, "fsync", full)
     assert run(source, live) == 7
-    assert folder(live) == {"": OLD}
+    assert folder(live) == {"": OLD, **left}
+    err = capsys.readouterr().err
+    assert "barcoach_checklist.lua.new is left over" in err
+    assert ("do not restore it" in err) == (nth == 2)
 
 
 def test_late_save_of_the_old_config_is_not_lost(files, monkeypatch, capsys):
@@ -266,7 +302,7 @@ def test_late_save_of_the_old_config_is_not_lost(files, monkeypatch, capsys):
     # An editor saves right before the live config is renamed away.
     _fail_move(monkeypatch, lambda n, src, dst: live.write_text("edited") if n == 1 else None)
     assert run(source, live) == 7
-    assert folder(live) == {"": "edited", ".bak1": OLD}
+    assert folder(live) == {"": "edited", ".bak1": OLD, ".new": NEW}
     assert "another program" in capsys.readouterr().err
 
 
@@ -339,6 +375,15 @@ def test_lua_data_rejected(text):
 def _many(n: int) -> str:
     """`n` names and values, each a constant of its own for the Lua compiler."""
     return "return {" + ",".join(f"{i}.5" for i in range(n - 2)) + "}"      # 2: return and the table
+
+
+def test_nesting_that_exceeds_the_registers_of_lua_5_1_is_rejected():
+    def nested(tables, before):
+        return ("return " + ("{" + "0," * before) * tables + "0" + "}" * tables).encode()
+
+    assert parse_lua_data(nested(3, 49))
+    with pytest.raises(ValueError, match="nested too deeply"):
+        parse_lua_data(nested(6, 49))
 
 
 def test_config_too_large_for_lua_is_rejected():

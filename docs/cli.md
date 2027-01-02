@@ -116,14 +116,18 @@ puts a generated config in place of the live one:
 
 - It prints every difference between the two and saves the live config as the next unused
   `.bakN` beside it. Then it renames the live config to another `.bakN` and a complete `.new`
-  copy to the live name. It never overwrites or deletes an existing file.
+  copy to the live name. It never overwrites or deletes a file.
 - When a list, spot, reminder or build step of the live config is missing or different in FILE,
   it changes nothing and lists them; `--accept-changes` installs anyway.
 - It reads both files as plain Lua data (tables, strings, numbers, `true` and `false`) without
-  running them, and changes nothing when one holds anything else or is too large for Lua to load.
+  running them, and changes nothing when one holds anything else or is too large or too deeply
+  nested for Lua to load.
 - It changes nothing when a `.new` file exists, or when LIVE is missing while a `.bakN` exists:
-  an earlier run was interrupted. When a step fails, it tries to rename the old config back; if
-  that fails too, the message names the backup to rename by hand.
+  an earlier run failed or was interrupted. When a step fails, it tries to rename the old config
+  back and leaves the files it made, `.new` included. The message says which config is at LIVE and
+  names the files: look at `.new`, then delete it before the next run.
+- An empty `.lock` file beside LIVE keeps two installations apart. It stays there; it blocks only
+  while an installation runs.
 - Ctrl+C has no effect during the swap itself, which takes milliseconds.
 
 Exit 2 when the options do not fit together, exit 7 when the config was not installed, or when

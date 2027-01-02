@@ -14,6 +14,7 @@ import re
 import signal
 import sys
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -174,7 +175,7 @@ _LUA_TOKEN = re.compile(rb"""
 _LUA_KEYWORDS = frozenset(
     b"and break do else elseif end false for function goto if in local nil not or repeat return then true until while".split())
 _LUA_ESCAPES = {b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n", b"r": b"\r", b"t": b"\t", b"v": b"\v"}
-_MAX_DEPTH = 50
+_MAX_REGISTERS = 200     # stock Lua 5.1 fails at 250: each open table holds a few, plus up to 50 pending items
 _MAX_VALUES = 30_000     # LuaJIT compiles at most 65,536 constants; a value needs up to two
 
 
@@ -225,11 +226,11 @@ def parse_lua_data(data: bytes) -> dict:
             raise fail(want)
         pos += 1
 
-    def value(depth: int):
+    def value(used: int):
         nonlocal pos
         kind, text, line = tokens[pos]
         if text == b"{" and kind == "op":
-            return table(depth + 1)
+            return table(used + 3)
         if kind == "str":
             out = _lua_string(text[1:-1])
         elif kind == "long":
@@ -247,10 +248,10 @@ def parse_lua_data(data: bytes) -> dict:
         pos += 1
         return out
 
-    def table(depth: int) -> dict:
+    def table(used: int) -> dict:
         nonlocal pos
-        if depth > _MAX_DEPTH:
-            raise ValueError(f"line {tokens[pos][2]}: tables nested too deeply")
+        if used > _MAX_REGISTERS:
+            raise ValueError(f"line {tokens[pos][2]}: tables nested too deeply for Lua")
         take(b"{", "'{'")
         out: dict = {}
         n = 0
@@ -258,7 +259,7 @@ def parse_lua_data(data: bytes) -> dict:
             kind, text, line = tokens[pos]
             if kind == "op" and text == b"[":
                 pos += 1
-                key = value(depth)
+                key = value(used)
                 if isinstance(key, (dict, bool)):
                     raise ValueError(f"line {line}: a table key must be a string or a number")
                 take(b"]", "']'")
@@ -270,7 +271,7 @@ def parse_lua_data(data: bytes) -> dict:
             else:
                 n += 1
                 key = n
-            item = value(depth)
+            item = value(used + min(n, 50))
             if key in out:
                 raise ValueError(f"line {line}: {_show_key(key)} is set twice")
             out[key] = item
@@ -282,7 +283,7 @@ def parse_lua_data(data: bytes) -> dict:
         return out
 
     take(b"return", "'return'")
-    result = table(1)
+    result = table(3)
     if tokens[pos][:2] == ("op", b";"):
         pos += 1
     if tokens[pos][0] != "end":
@@ -370,26 +371,35 @@ def _move(src: Path, dst: Path) -> None:
 
 
 def _create(path: Path, data: bytes) -> None:
-    """Write a new file and read it back; FileExistsError when it exists.
-
-    Removes its own partial file, but keeps one that holds anything else: another program saved it.
-    """
+    """Write a new file and read it back; FileExistsError when it exists. Never deletes the file."""
     with open(path, "xb") as fh:
-        try:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
-        except BaseException:
-            fh.close()
-            if data.startswith(path.read_bytes()):
-                os.unlink(path)
-            raise
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+    if path.read_bytes() != data:
+        raise OSError(f"{path} does not hold what was written")
+
+
+@contextmanager
+def _lock(live: Path):
+    """One installation per live config at a time. The system drops the lock when the process ends."""
+    path = live.with_name(live.name + ".lock")
     try:
-        intact = path.read_bytes() == data
+        fh = open(path, "ab")
     except OSError as e:
-        raise OSError(f"{path} could not be checked and is left over: {e}") from None
-    if not intact:
-        raise OSError(f"{path} does not hold what was written; another program may have saved it, so it is kept")
+        raise InstallError(f"{e}; nothing was changed") from None
+    with fh:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as e:
+            raise InstallError(f"{path} cannot be locked, another installation may be running ({e}); "
+                               "nothing was changed") from None
+        yield
 
 
 def _backups(live: Path) -> list[tuple[int, str]]:
@@ -405,18 +415,23 @@ def _next_backup(live: Path) -> Path:
 def install_config(source: Path, live: Path, accept_changes: bool = False, say=print) -> None:
     """Put `source` in place of `live`, keeping the old file as a backup; InstallError when it did not.
 
-    Nothing is ever overwritten: every create and rename here fails when its target exists.
+    Nothing is ever overwritten or deleted: every create and rename here fails when its target exists.
     """
-    new_path = live.with_name(live.name + ".new")
     try:
         data = source.read_bytes()
         table = parse_lua_data(data)
     except (OSError, ValueError) as e:
         raise InstallError(f"{source}: {e}; nothing was changed") from None
+    with _lock(live):
+        _install(data, table, live, accept_changes, say)
+
+
+def _install(data: bytes, table: dict, live: Path, accept_changes: bool, say) -> None:
+    new_path = live.with_name(live.name + ".new")
     try:
         backups = _backups(live)
         if os.path.lexists(new_path):
-            raise InstallError(f"{new_path} exists: another installation is running or was interrupted; nothing was changed")
+            raise InstallError(f"{new_path} exists: an earlier installation failed or was interrupted; look at it, then delete it; nothing was changed")
         if not os.path.lexists(live):
             if backups:
                 names = ", ".join(name for _, name in backups)
@@ -451,49 +466,57 @@ def install_config(source: Path, live: Path, accept_changes: bool = False, say=p
 
 def _swap(data: bytes, old: bytes | None, new_path: Path, live: Path, say) -> None:
     copy = moved = None
-    staged = swapped = False
+    copied = swapped = False
     try:
-        # First, so that of two runs at once the second stops here, before it writes a backup.
         _create(new_path, data)
-        staged = True
         if old is not None:
             copy = _next_backup(live)
             _create(copy, old)
+            copied = True
             target = _next_backup(live)
             _move(live, target)
             moved = target
             if moved.read_bytes() != old:
                 raise OSError(f"{live} was saved by another program meanwhile")
         _move(new_path, live)
-        staged, swapped = False, True       # from here on, a .new file belongs to another run
-        if live.read_bytes() != data:
-            _move(live, new_path)
-            swapped = False
-            raise OSError(f"another program changed the new config meanwhile; its version is kept in {new_path}")
+        swapped = True
+        try:
+            problem = "" if live.read_bytes() == data else "another program changed the new config meanwhile"
+        except OSError as e:
+            problem = f"the new config could not be read back: {e}"
+        if problem:
+            try:
+                _move(live, new_path)
+                swapped = False
+            except OSError as e:
+                problem += f"; it could not be taken back: {e}"
+            raise OSError(problem)
     except BaseException as e:
-        note = f"; {live} holds a new config that is not verified" if swapped else ""
-        if moved is not None and swapped:
-            note += f"; the old config is in {moved}"
-        elif moved is not None:
-            try:
-                _move(moved, live)
-                note = "; the old config is back in place"
-            except OSError:
-                note = f"; the old config is in {moved}, rename it back to {live.name}"
-        if staged:
-            try:
-                if new_path.read_bytes() == data:
-                    os.unlink(new_path)
-                else:
-                    note += f"; the other program's version is kept in {new_path}"
-            except FileNotFoundError:
-                pass
-            except OSError:
-                note += f"; {new_path} is left over"
+        notes = [str(e) or "interrupted"]
+        if swapped:
+            head = f"the new config is at {live} but not verified"
+            if moved is not None:
+                notes.append(f"the old config is in {moved}")
+        else:
+            head = "not installed"
+            if moved is not None:
+                try:
+                    _move(moved, live)
+                    notes.append("the old config is back in place")
+                except OSError:
+                    notes.append(f"the old config is in {moved}, rename it back to {live.name}")
+        if copied:
+            notes.append(f"backup: {copy}")
+        elif copy is not None and os.path.lexists(copy):
+            notes.append(f"{copy} may be incomplete, do not restore it")
+        # Not deleted here: another program may have saved into it.
+        if os.path.lexists(new_path):
+            notes.append(f"{new_path} is left over, look at it and delete it before the next run")
+        text = f"{head}: " + "; ".join(notes)
         if not isinstance(e, OSError):
-            say(f"not installed: interrupted{note}")
+            say(text)
             raise
-        raise InstallError(f"not installed: {e}{note}" + (f"; backup: {copy}" if copy and copy.exists() else "")) from None
+        raise InstallError(text) from None
     say(f"installed {live}" + (f"; backups: {copy.name}, {moved.name}" if moved else ""))
     if moved is not None:
         try:
