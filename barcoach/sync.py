@@ -101,7 +101,7 @@ def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store, *, game_id
         players = m.get("players") or []
         teams = sorted(t.get("teamID", -1) for t in m.get("teams") or [])
         allies = {a.get("allyTeamID") for a in m.get("allyTeams") or []}
-        if (not players or len(players) != m.get("playerCount")
+        if (not players or len(players) != m.get("playerCount") or len(set(teams)) != len(teams)
                 or sorted(p.get("teamID", -1) for p in players) != teams
                 or any(p.get("allyTeamID") not in allies for p in players)):
             raise SchemaError(f"match {game_id}: players, teams or allyTeams are missing or incomplete")
@@ -163,6 +163,8 @@ def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store, *, game_id
             events = client.game_events(gid)
             if events is not None and not isinstance(events, dict):
                 raise GexError(f"game-event: unexpected {type(events).__name__} payload")
+            if events is not None and events.get("gameID") != gid:
+                raise GexError("game-event: the answer is for another match")
         except RequestBudgetExceeded:
             report.budget_exhausted = True
             continue

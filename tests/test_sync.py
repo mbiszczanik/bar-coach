@@ -311,7 +311,7 @@ def test_breaker_resets_after_success(cfg, fake_time, user_matches, game_events)
             gid = path.rsplit("/", 1)[1]
             status = status_by_id[gid]
             if status == 200:
-                return httpx.Response(200, json=game_events)
+                return httpx.Response(200, json={**game_events, "gameID": gid})
             return httpx.Response(status)
         return httpx.Response(404)
 
@@ -428,7 +428,13 @@ def _drop_one_player_and_their_team(m):
     m["teams"] = [t for t in m["teams"] if t["teamID"] != gone]
 
 
+def _repeat_a_team_id(m):
+    for rows in (m["players"], m["teams"]):
+        rows[-1]["teamID"] = rows[0]["teamID"]
+
+
 @pytest.mark.parametrize("broken", [
+    _repeat_a_team_id,
     lambda m: m.update(players=[]),
     lambda m: m.update(teams=[]),
     lambda m: m.update(allyTeams=[]),
@@ -457,6 +463,18 @@ def test_sync_one_match_rejects_an_incomplete_answer_and_keeps_what_is_stored(
             sync(cfg, client, raw, store, game_id=PROCESSED_8V8)
         assert [tuple(p) for p in store.players(PROCESSED_8V8)] == before
     assert raw.read(PROCESSED_8V8, "match") == pending
+
+
+def test_events_of_another_match_are_not_stored(cfg, fake_time, user_matches, game_events):
+    m = next(x for x in user_matches if x["id"] == PROCESSED_8V8)
+    raw = RawStore(cfg.raw_dir)
+    with Store(cfg.db_path) as store:
+        for events, failed, fetched in (({**game_events, "gameID": "0" * 32}, 1, 0), (game_events, 0, 1)):
+            client, _ = _one_match_client(cfg, fake_time, 200, m, events)
+            with client:
+                report = sync(cfg, client, raw, store, game_id=PROCESSED_8V8)
+            assert (report.events_failed, report.events_fetched) == (failed, fetched)
+            assert raw.has_events(PROCESSED_8V8) == bool(fetched)
 
 
 def test_sync_one_match_resumes_with_a_budget_of_one(cfg, fake_time, user_matches, game_events):
