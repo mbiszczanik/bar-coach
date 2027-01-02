@@ -105,10 +105,10 @@ def test_second_run_that_stages_first_leaves_no_backup(files, monkeypatch):
 
 def test_missing_live_with_a_backup_stops(files, capsys):
     source, live = files
-    live.rename(live.with_name(live.name + ".bak2"))
+    live.rename(live.with_name(live.name + ".bak02"))
     assert run(source, live) == 7
-    assert folder(live) == {".bak2": OLD}
-    assert "barcoach_checklist.lua.bak2" in capsys.readouterr().err
+    assert folder(live) == {".bak02": OLD}
+    assert "barcoach_checklist.lua.bak02" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("new, lost", [
@@ -211,6 +211,56 @@ def test_staged_file_changed_before_the_swap_does_not_stay_live(files, monkeypat
     assert "back in place" in err and "is kept in" in err
 
 
+def test_second_run_keeps_its_staged_file_when_the_check_fails(files, monkeypatch, capsys):
+    source, live = files
+    new, real_move, real_read, swapped = live.with_name(live.name + ".new"), widget._move, Path.read_bytes, []
+
+    def move(src, dst):
+        real_move(src, dst)
+        if src == new:
+            swapped.append(new.write_bytes(NEW.encode()))       # a second run stages the same config
+
+    def read(path):
+        if swapped and path == live:
+            raise PermissionError("sharing violation")
+        return real_read(path)
+
+    monkeypatch.setattr(widget, "_move", move)
+    monkeypatch.setattr(Path, "read_bytes", read)
+    assert run(source, live) == 7
+    monkeypatch.undo()
+    assert folder(live) == {"": NEW, ".new": NEW, ".bak1": OLD, ".bak2": OLD}
+    err = capsys.readouterr().err
+    assert "is not verified" in err and "the old config is in" in err
+
+
+def test_save_into_the_staged_file_before_its_check_is_kept(files, monkeypatch, capsys):
+    source, live = files
+    new, real_read = live.with_name(live.name + ".new"), Path.read_bytes
+
+    def read(path):
+        if path == new:
+            new.write_text("editor")
+        return real_read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read)
+    assert run(source, live) == 7
+    monkeypatch.undo()
+    assert folder(live) == {"": OLD, ".new": "editor"}
+    assert "barcoach_checklist.lua.new" in capsys.readouterr().err
+
+
+def test_failed_write_leaves_no_partial_file(files, monkeypatch):
+    source, live = files
+
+    def full(fd):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(widget.os, "fsync", full)
+    assert run(source, live) == 7
+    assert folder(live) == {"": OLD}
+
+
 def test_late_save_of_the_old_config_is_not_lost(files, monkeypatch, capsys):
     source, live = files
     # An editor saves right before the live config is renamed away.
@@ -286,9 +336,21 @@ def test_lua_data_rejected(text):
         parse_lua_data(text.encode())
 
 
+def _many(n: int) -> str:
+    """`n` names and values, each a constant of its own for the Lua compiler."""
+    return "return {" + ",".join(f"{i}.5" for i in range(n - 2)) + "}"      # 2: return and the table
+
+
+def test_config_too_large_for_lua_is_rejected():
+    assert len(parse_lua_data(_many(widget._MAX_VALUES).encode())) == widget._MAX_VALUES - 2
+    with pytest.raises(ValueError, match="too many"):
+        parse_lua_data(_many(widget._MAX_VALUES + 1).encode())
+
+
 @pytest.mark.skipif(not shutil.which("luajit"), reason="luajit not installed")
 def test_everything_accepted_is_valid_lua(tmp_path):
-    for i, text in enumerate([*VALID, OLD, NEW, EXAMPLE.read_text(encoding="utf-8")]):
+    for i, text in enumerate([*VALID, OLD, NEW, EXAMPLE.read_text(encoding="utf-8"), _many(widget._MAX_VALUES),
+                              "return {" + ",".join(f"{{'{i}'}}" for i in range(widget._MAX_VALUES // 2 - 1)) + "}"]):
         f = tmp_path / f"{i}.lua"
         f.write_bytes(text.encode())
         r = subprocess.run(["luajit", "-", str(f)], input="assert(loadfile(arg[1]))", capture_output=True, text=True)

@@ -175,6 +175,7 @@ _LUA_KEYWORDS = frozenset(
     b"and break do else elseif end false for function goto if in local nil not or repeat return then true until while".split())
 _LUA_ESCAPES = {b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n", b"r": b"\r", b"t": b"\t", b"v": b"\v"}
 _MAX_DEPTH = 50
+_MAX_VALUES = 30_000     # LuaJIT compiles at most 65,536 constants; a value needs up to two
 
 
 def _lua_string(body: bytes) -> bytes:
@@ -195,19 +196,21 @@ def parse_lua_data(data: bytes) -> dict:
     loads the file with an empty environment, so a file with calls or variables would not work there either.
     """
     tokens: list[tuple[str, bytes, int]] = []
-    at = 0
+    at, line = 0, 1
     if b"\0" in data:
         raise ValueError("not a text file")
     while at < len(data):
         m = _LUA_TOKEN.match(data, at)
-        line = data.count(b"\n", 0, at) + 1
         # Lua 5.1, which the game uses, refuses a [[ inside [[...]].
         if m is None or (m["eq"] == b"" and b"[[" in m["body"]) or (m["ceq"] == b"" and b"[[" in m["cbody"]):
             raise ValueError(f"line {line}: not plain Lua data")
         kind = next(k for k in ("skip", "long", "str", "num", "name", "op") if m.group(k) is not None)
         if kind != "skip":
             tokens.append((kind, m.group(), line))
+        line += m.group().count(b"\n")
         at = m.end()
+    if sum(kind != "op" or text == b"{" for kind, text, _ in tokens) > _MAX_VALUES:
+        raise ValueError(f"more than {_MAX_VALUES} names and values, too many for Lua to load safely")
     tokens.append(("end", b"", data.count(b"\n") + 1))
     pos = 0
 
@@ -367,7 +370,10 @@ def _move(src: Path, dst: Path) -> None:
 
 
 def _create(path: Path, data: bytes) -> None:
-    """Write a new file and read it back; FileExistsError when it exists. Leaves no partial file."""
+    """Write a new file and read it back; FileExistsError when it exists.
+
+    Removes its own partial file, but keeps one that holds anything else: another program saved it.
+    """
     with open(path, "xb") as fh:
         try:
             fh.write(data)
@@ -375,21 +381,25 @@ def _create(path: Path, data: bytes) -> None:
             os.fsync(fh.fileno())
         except BaseException:
             fh.close()
-            os.unlink(path)
+            if data.startswith(path.read_bytes()):
+                os.unlink(path)
             raise
-    if path.read_bytes() != data:
-        os.unlink(path)
-        raise OSError(f"{path} did not hold what was written")
+    try:
+        intact = path.read_bytes() == data
+    except OSError as e:
+        raise OSError(f"{path} could not be checked and is left over: {e}") from None
+    if not intact:
+        raise OSError(f"{path} does not hold what was written; another program may have saved it, so it is kept")
 
 
-def _backups(live: Path) -> list[int]:
-    """The numbers N of the existing `<live>.bakN` files, ascending."""
+def _backups(live: Path) -> list[tuple[int, str]]:
+    """Number and file name of the existing `<live>.bakN` files, ascending."""
     name = re.compile(re.escape(live.name) + r"\.bak([0-9]+)", re.I)
-    return sorted(int(m.group(1)) for p in live.parent.iterdir() if (m := name.fullmatch(p.name)))
+    return sorted((int(m.group(1)), p.name) for p in live.parent.iterdir() if (m := name.fullmatch(p.name)))
 
 
 def _next_backup(live: Path) -> Path:
-    return live.with_name(f"{live.name}.bak{max(_backups(live), default=0) + 1}")
+    return live.with_name(f"{live.name}.bak{max(_backups(live), default=(0, ''))[0] + 1}")
 
 
 def install_config(source: Path, live: Path, accept_changes: bool = False, say=print) -> None:
@@ -409,7 +419,7 @@ def install_config(source: Path, live: Path, accept_changes: bool = False, say=p
             raise InstallError(f"{new_path} exists: another installation is running or was interrupted; nothing was changed")
         if not os.path.lexists(live):
             if backups:
-                names = ", ".join(f"{live.name}.bak{n}" for n in backups)
+                names = ", ".join(name for _, name in backups)
                 raise InstallError(f"{live} is missing but {names} exist in {live.parent}: an installation was "
                                    "interrupted; rename the right one back first; nothing was changed")
             old = None
@@ -441,7 +451,7 @@ def install_config(source: Path, live: Path, accept_changes: bool = False, say=p
 
 def _swap(data: bytes, old: bytes | None, new_path: Path, live: Path, say) -> None:
     copy = moved = None
-    staged = installed = False
+    staged = swapped = False
     try:
         # First, so that of two runs at once the second stops here, before it writes a backup.
         _create(new_path, data)
@@ -455,19 +465,22 @@ def _swap(data: bytes, old: bytes | None, new_path: Path, live: Path, say) -> No
             if moved.read_bytes() != old:
                 raise OSError(f"{live} was saved by another program meanwhile")
         _move(new_path, live)
+        staged, swapped = False, True       # from here on, a .new file belongs to another run
         if live.read_bytes() != data:
             _move(live, new_path)
-            raise OSError(f"{new_path} was changed by another program meanwhile")
-        installed = True
+            swapped = False
+            raise OSError(f"another program changed the new config meanwhile; its version is kept in {new_path}")
     except BaseException as e:
-        note = ""
-        if moved is not None and not installed:
+        note = f"; {live} holds a new config that is not verified" if swapped else ""
+        if moved is not None and swapped:
+            note += f"; the old config is in {moved}"
+        elif moved is not None:
             try:
                 _move(moved, live)
                 note = "; the old config is back in place"
             except OSError:
                 note = f"; the old config is in {moved}, rename it back to {live.name}"
-        if staged and not installed:
+        if staged:
             try:
                 if new_path.read_bytes() == data:
                     os.unlink(new_path)

@@ -120,7 +120,7 @@ puts a generated config in place of the live one:
 - When a list, spot, reminder or build step of the live config is missing or different in FILE,
   it changes nothing and lists them; `--accept-changes` installs anyway.
 - It reads both files as plain Lua data (tables, strings, numbers, `true` and `false`) without
-  running them, and changes nothing when one holds anything else.
+  running them, and changes nothing when one holds anything else or is too large for Lua to load.
 - It changes nothing when a `.new` file exists, or when LIVE is missing while a `.bakN` exists:
   an earlier run was interrupted. When a step fails, it tries to rename the old config back; if
   that fails too, the message names the backup to rename by hand.
