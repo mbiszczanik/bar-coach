@@ -9,7 +9,8 @@ when the newest sample is more than 45 s older than the checkpoint (`STALE_SAMPL
 sample intervals; a stopped stream), and every ratio is NULL when its denominator is
 zero. Composition sums count units by build start, not completion, so `metal_spent` is
 metal committed to builds started by the checkpoint. Commanders never count as army,
-losses or kills.
+losses or kills, and neither do units no player builds (worn cosmetics, seasonal decorations,
+critters), which are not in `metal_spent` either.
 
 ## Metric definitions
 

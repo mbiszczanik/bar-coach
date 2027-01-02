@@ -21,7 +21,7 @@ from barcoach.raw import RawStore
 from barcoach.roles import assign_roles, role_shares
 from barcoach.store import Store
 
-METRICS_VERSION = 7  # 3: milestones; 4: idle army, banked metal, 60-s income (spec 4a); 5: choice and play milestones; 6: stale team samples are null; 7: losses exclude deliberate removals
+METRICS_VERSION = 8  # 3: milestones; 4: idle army, banked metal, 60-s income (spec 4a); 5: choice and play milestones; 6: stale team samples are null; 7: losses exclude deliberate removals; 8: cosmetics are not units
 
 
 def _now_iso() -> str:

@@ -19,7 +19,7 @@ Follow the Quickstart in [README.md](README.md), then:
 
 ## Checks
 
-Run `mise run check` (personal-data scan, CLI start, tests) inside the project venv, or
+Run `mise run check` (personal-data scan, CLI start, tests; uses the main checkout's `.venv`), or
 `python tools/check_no_personal_data.py --all` and `python -m pytest -q`. CI runs the same
 checks on every pull request as the `test` job (Linux) and the `test-windows` job. Branch protection
 requires `test`; `test-windows` blocks a merge only once the maintainer adds it to the required checks, so

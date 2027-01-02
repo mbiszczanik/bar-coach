@@ -14,6 +14,7 @@ started by the checkpoint.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from barcoach.events import MatchEvents, Sample
@@ -23,6 +24,10 @@ FPS = 30
 CHECKPOINTS_S: tuple[int, ...] = (300, 480, 720, 960)
 ROLE_CHECKPOINT_S = 480
 T2_UNIT_GROUPS = frozenset({"buildert2"})
+FACTIONS = ("arm", "cor", "leg")
+# The events carry no field for it: a unit a player can build is named <faction><letters> ("armwin").
+# Worn cosmetics ("cor_hat_viking"), seasonal decorations ("xmasball1_1") and critters are not.
+_BUILDABLE = re.compile(rf"(?:{'|'.join(FACTIONS)})[^_]")
 
 # Engine pseudo weapon id for self-destruct without an attacker.
 SELFD_WEAPON_ID = -10
@@ -122,6 +127,11 @@ def definition(ev: MatchEvents, definition_id: int) -> dict:
     return d
 
 
+def is_buildable(d: dict) -> bool:
+    """False for cosmetics, decorations and critters, which no player builds."""
+    return _BUILDABLE.match(d["definitionName"]) is not None
+
+
 def is_commander_selfd(ev: MatchEvents, e: dict) -> bool:
     """True if `e` (a `unitsKilled` row) is a commander self-destruct: no
     attacker, and the engine's self-destruct-expired damage type (see
@@ -133,7 +143,7 @@ def is_commander_selfd(ev: MatchEvents, e: dict) -> bool:
 def _ledger_at(ev: MatchEvents, team: int, frame: int) -> dict[str, float | int | None]:
     """Composition and combat sums for `team` over events up to `frame`.
 
-    Composition counts every non-commander unit whose build *started* by
+    Composition counts every buildable non-commander unit whose build *started* by
     `frame`, never gated on `completed`, which is unavailable before engine
     2026.07.04 (see module docstring).
 
@@ -142,7 +152,7 @@ def _ledger_at(ev: MatchEvents, team: int, frame: int) -> dict[str, float | int 
     `mex_count` cannot go negative. Removals in `DELIBERATE_REMOVAL_IDS`
     are losses only when an enemy caused them (an enemy can reclaim a unit),
     but a mex removed that way always leaves `mex_count`.
-    Kills count only enemy, non-commander units: ally-team and unresolvable-ally kills don't count, and a
+    Kills count only enemy, buildable, non-commander units: ally-team and unresolvable-ally kills don't count, and a
     commander death is tracked separately as `commander_died_frame`, never as
     a loss or a kill. `commander_selfd_frame` is the subset of commander
     deaths with no attacker and the self-destruct damage type -- a
@@ -156,7 +166,7 @@ def _ledger_at(ev: MatchEvents, team: int, frame: int) -> dict[str, float | int 
         if e["frame"] > frame:
             break
         d = definition(ev, e["definitionID"])
-        if d["isCommander"]:
+        if d["isCommander"] or not is_buildable(d):
             continue
         own_units.add(e["unitID"])
         if first_t2_frame is None and d["unitGroup"] in T2_UNIT_GROUPS:
@@ -189,7 +199,7 @@ def _ledger_at(ev: MatchEvents, team: int, frame: int) -> dict[str, float | int 
                 if by_enemy or e["weaponDefinitionID"] not in DELIBERATE_REMOVAL_IDS:
                     metal_lost += d["metalCost"]
                     units_lost += 1
-        elif e.get("attackerTeam") == team and by_enemy and not d["isCommander"]:
+        elif e.get("attackerTeam") == team and by_enemy and not d["isCommander"] and is_buildable(d):
             metal_killed += d["metalCost"]
             units_killed += 1
 
