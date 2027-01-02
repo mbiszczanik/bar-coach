@@ -5,12 +5,13 @@ from __future__ import annotations
 import shutil
 import signal
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
 
 from barcoach import cli, widget
-from barcoach.widget import InstallError, config_changes, install_config, parse_lua_data
+from barcoach.widget import InstallError, check_config, config_changes, install_config, parse_lua_data
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "widgets" / "barcoach_checklist.config.example.lua"
 
@@ -35,7 +36,8 @@ NO_TECH = NEW.replace('		tech = { { at = "4:00", text = "Converter" } },\n', "")
 
 
 @pytest.fixture
-def files(tmp_path):
+def files(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))     # for the lock file
     live = tmp_path / "Config" / "barcoach_checklist.lua"
     live.parent.mkdir()
     live.write_bytes(OLD.encode())
@@ -45,9 +47,7 @@ def files(tmp_path):
 
 
 def folder(live: Path) -> dict[str, str]:
-    """Every file by suffix, without the empty lock file: Windows refuses to read it while it is locked."""
-    return {p.name.removeprefix("barcoach_checklist.lua"): p.read_bytes().decode() for p in live.parent.iterdir()
-            if p.suffix != ".lock"}
+    return {p.name.removeprefix("barcoach_checklist.lua"): p.read_bytes().decode() for p in live.parent.iterdir()}
 
 
 def run(source, live, *extra) -> int:
@@ -310,8 +310,53 @@ def test_save_into_the_backup_after_the_swap_is_reported(files, monkeypatch, cap
     source, live = files
     _fail_move(monkeypatch, lambda n, src, dst: live.with_name(live.name + ".bak2").write_text("late") if n == 2 else None)
     assert run(source, live) == 7
-    assert folder(live) == {"": NEW, ".bak1": OLD, ".bak2": "late"}
-    assert "installed, but another program" in capsys.readouterr().err
+    assert folder(live) == {"": "late", ".bak1": OLD, ".new": NEW}
+    out, err = capsys.readouterr()
+    assert "another program saved the old config" in err and "installed" not in out
+
+
+def test_old_config_returns_when_the_new_one_vanishes(files, monkeypatch, capsys):
+    source, live = files
+    real = widget._move
+
+    def move(src, dst):
+        real(src, dst)
+        if src.suffix == ".new":
+            live.rename(live.with_name("elsewhere"))
+
+    monkeypatch.setattr(widget, "_move", move)
+    assert run(source, live) == 7
+    assert folder(live) == {"": OLD, ".bak1": OLD, "elsewhere": NEW}
+    err = capsys.readouterr().err
+    assert "not installed" in err and "back in place" in err
+
+
+@pytest.mark.parametrize("old, new, where", [
+    ('{ at = "7:00", text = "New" }', "false", "lists.front[2] must be a table"),
+    ('at = "7:00"', "at = { 7 }", "lists.front[2].at"),
+    ('text = "New"', "text = true", "lists.front[2].text"),
+    ("showSeconds = 12", "showSeconds = true", "showSeconds must be a number"),
+    ("tech = { {", "extra = 5, tech = { {", "lists.extra must be a table"),
+    ('by = "1:30"', "by = 90", "lists.front.build.arm[2].by"),
+    ("count = 3", "count = 0", "lists.front.build.arm[2].count"),
+    ("x = 1,", "", 'spots["Map One"][1]'),
+])
+def test_config_the_widget_cannot_use_is_refused(files, capsys, old, new, where):
+    source, live = files
+    assert NEW.count(old) == 1
+    source.write_bytes(NEW.replace(old, new).encode())
+    assert run(source, live, "--accept-changes") == 7
+    assert folder(live) == {"": OLD}
+    assert where in capsys.readouterr().err
+
+
+def test_valid_configs_pass_the_check():
+    check_config(parse_lua_data(EXAMPLE.read_bytes()))
+    check_config(parse_lua_data(b"return {}"))
+    steps = b'{ arm = { { unit = "armmex", count = 2, by = "0:40" } } }'
+    check_config(parse_lua_data(b"return { lists = { a = { build = { veh = " + steps + b", bots = " + steps + b" } } } }"))
+    with pytest.raises(ValueError, match=r"lists.a.build.veh.arm\[1\]"):
+        check_config(parse_lua_data(b"return { lists = { a = { build = { veh = { arm = { 1 } } } } } }"))
 
 
 def test_move_and_create_never_overwrite(tmp_path):

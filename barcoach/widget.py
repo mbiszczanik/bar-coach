@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ctypes
 import difflib
+import hashlib
 import os
 import re
 import signal
@@ -291,6 +292,52 @@ def parse_lua_data(data: bytes) -> dict:
     return result
 
 
+def check_config(config: dict) -> None:
+    """ValueError when a field the widget reads has a type it does not expect: it would stop with a Lua error."""
+    def need(ok: bool, where: str, want: str) -> None:
+        if not ok:
+            raise ValueError(f"{where} must be {want}")
+
+    def number(v) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+    def clock(v) -> bool:
+        return isinstance(v, bytes) and re.fullmatch(rb"[0-9]+:[0-9]{2}", v) is not None
+
+    def tables(parent: dict, where: str, items: bool = False):
+        for key, v in parent.items():
+            if not items or isinstance(key, int):
+                shown = _show_key(key)
+                name = where + (shown if shown[0] == "[" else f".{shown}")
+                need(isinstance(v, dict), name, "a table")
+                yield name, v
+
+    for key, kind, want in ((b"position", bytes, "a string"), (b"energyWarning", bool, "true or false"),
+                            (b"spots", dict, "a table"), (b"lists", dict, "a table"), (b"buildPanel", dict, "a table")):
+        need(key not in config or isinstance(config[key], kind), key.decode(), want)
+    for key in (b"showSeconds", b"showBuild"):
+        need(key not in config or number(config[key]), key.decode(), "a number")
+    for where, spots in tables(config.get(b"spots", {}), "spots"):
+        for at, spot in tables(spots, where, items=True):
+            need(number(spot.get(b"x")) and number(spot.get(b"z")), at, "a spot with numbers x and z")
+            need(isinstance(spot.get(b"list"), bytes), f"{at}.list", "a string")
+    for where, items in tables(config.get(b"lists", {}), "lists"):
+        for at, item in tables(items, where, items=True):
+            need(clock(item.get(b"at")), f"{at}.at", "a time like \"5:00\"")
+            need(isinstance(item.get(b"text"), bytes), f"{at}.text", "a string")
+        build = items.get(b"build", {})
+        need(isinstance(build, dict), f"{where}.build", "a table")
+        blocks = list(tables(build, f"{where}.build"))
+        if b"veh" in build or b"bots" in build:
+            blocks = [b for name, opening in blocks for b in tables(opening, name)]
+        for name, steps in blocks:
+            for at, step in tables(steps, name, items=True):
+                count = step.get(b"count")
+                need(isinstance(step.get(b"unit"), bytes), f"{at}.unit", "a string")
+                need(number(count) and count >= 1 and count == int(count), f"{at}.count", "a whole number of at least 1")
+                need(clock(step.get(b"by")), f"{at}.by", "a time like \"5:00\"")
+
+
 def _show_key(key) -> str:
     """A bare name only where Lua allows one, so no key can pass for other fields."""
     if isinstance(key, bytes) and re.fullmatch(rb"[A-Za-z_][A-Za-z0-9_]*", key):
@@ -383,8 +430,12 @@ def _create(path: Path, data: bytes) -> None:
 @contextmanager
 def _lock(live: Path):
     """One installation per live config at a time. The system drops the lock when the process ends."""
-    path = live.with_name(live.name + ".lock")
+    # Outside the game folder, so a refused installation leaves that folder untouched.
+    # shortcut: two runs with different temp folders do not see each other; `.new` still stops most of those.
     try:
+        target = os.path.normcase(os.path.join(os.path.realpath(live.parent), live.name))
+        name = hashlib.sha256(os.fsencode(target)).hexdigest()[:16]
+        path = Path(tempfile.gettempdir()) / f"barcoach-{name}.lock"
         fh = open(path, "ab")
     except OSError as e:
         raise InstallError(f"{e}; nothing was changed") from None
@@ -420,6 +471,7 @@ def install_config(source: Path, live: Path, accept_changes: bool = False, say=p
     try:
         data = source.read_bytes()
         table = parse_lua_data(data)
+        check_config(table)
     except (OSError, ValueError) as e:
         raise InstallError(f"{source}: {e}; nothing was changed") from None
     with _lock(live):
@@ -480,31 +532,25 @@ def _swap(data: bytes, old: bytes | None, new_path: Path, live: Path, say) -> No
                 raise OSError(f"{live} was saved by another program meanwhile")
         _move(new_path, live)
         swapped = True
-        try:
-            problem = "" if live.read_bytes() == data else "another program changed the new config meanwhile"
-        except OSError as e:
-            problem = f"the new config could not be read back: {e}"
-        if problem:
-            try:
-                _move(live, new_path)
-                swapped = False
-            except OSError as e:
-                problem += f"; it could not be taken back: {e}"
-            raise OSError(problem)
+        if live.read_bytes() != data:
+            raise OSError("another program changed the new config meanwhile")
+        if moved is not None and moved.read_bytes() != old:
+            raise OSError("another program saved the old config meanwhile")
     except BaseException as e:
         notes = [str(e) or "interrupted"]
         if swapped:
-            head = f"the new config is at {live} but not verified"
-            if moved is not None:
-                notes.append(f"the old config is in {moved}")
-        else:
-            head = "not installed"
-            if moved is not None:
-                try:
-                    _move(moved, live)
-                    notes.append("the old config is back in place")
-                except OSError:
-                    notes.append(f"the old config is in {moved}, rename it back to {live.name}")
+            try:
+                _move(live, new_path)
+            except OSError:
+                pass        # the name may be free all the same, so the old config is tried below
+        restored = False
+        if moved is not None:
+            try:
+                _move(moved, live)
+                restored = True
+                notes.append("the old config is back in place")
+            except OSError:
+                notes.append(f"the old config is in {moved}, rename it back to {live.name}")
         if copied:
             notes.append(f"backup: {copy}")
         elif copy is not None and os.path.lexists(copy):
@@ -512,17 +558,10 @@ def _swap(data: bytes, old: bytes | None, new_path: Path, live: Path, say) -> No
         # Not deleted here: another program may have saved into it.
         if os.path.lexists(new_path):
             notes.append(f"{new_path} is left over, look at it and delete it before the next run")
-        text = f"{head}: " + "; ".join(notes)
+        unverified = swapped and not restored and os.path.lexists(live)
+        text = (f"the config now at {live} is not verified: " if unverified else "not installed: ") + "; ".join(notes)
         if not isinstance(e, OSError):
             say(text)
             raise
         raise InstallError(text) from None
     say(f"installed {live}" + (f"; backups: {copy.name}, {moved.name}" if moved else ""))
-    if moved is not None:
-        try:
-            late = moved.read_bytes() != old
-        except OSError as e:
-            raise InstallError(f"installed, but the backup could not be checked: {e}") from None
-        if late:
-            raise InstallError(f"installed, but another program saved the old config during it: that change is in {moved}, "
-                               f"compare it with {copy.name}")
