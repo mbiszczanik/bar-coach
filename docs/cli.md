@@ -122,7 +122,9 @@ puts a generated config in place of the live one:
 - It reads both files as plain Lua data (tables, strings, numbers, `true` and `false`) without
   running them, and changes nothing when one holds anything else.
 - It changes nothing when a `.new` file exists, or when LIVE is missing while a `.bakN` exists:
-  an earlier run was interrupted. When a step fails, it renames the old config back.
+  an earlier run was interrupted. When a step fails, it tries to rename the old config back; if
+  that fails too, the message names the backup to rename by hand.
+- Ctrl+C has no effect during the swap itself, which takes milliseconds.
 
 Exit 2 when the options do not fit together, exit 7 when the config was not installed, or when
 another program saved the live config during the installation.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import signal
 import subprocess
 from pathlib import Path
 
@@ -184,6 +185,30 @@ def test_interrupt_between_the_renames_rolls_back(files, monkeypatch):
     _fail_move(monkeypatch, before)
     assert run(source, live) == 130
     assert folder(live) == {"": OLD, ".bak1": OLD}
+
+
+def test_ctrl_c_during_the_swap_does_not_split_it(files, monkeypatch):
+    source, live = files
+    real, handler = widget._move, signal.getsignal(signal.SIGINT)
+
+    def move(src, dst):
+        real(src, dst)
+        signal.raise_signal(signal.SIGINT)      # right after the rename, before it is recorded
+
+    monkeypatch.setattr(widget, "_move", move)
+    assert run(source, live) == 0
+    assert folder(live) == {"": NEW, ".bak1": OLD, ".bak2": OLD}
+    assert signal.getsignal(signal.SIGINT) is handler
+
+
+def test_staged_file_changed_before_the_swap_does_not_stay_live(files, monkeypatch, capsys):
+    source, live = files
+    new = live.with_name(live.name + ".new")
+    _fail_move(monkeypatch, lambda n, src, dst: new.write_text("broken {") if n == 2 else None)
+    assert run(source, live) == 7
+    assert folder(live) == {"": OLD, ".bak1": OLD, ".new": "broken {"}
+    err = capsys.readouterr().err
+    assert "back in place" in err and "is kept in" in err
 
 
 def test_late_save_of_the_old_config_is_not_lost(files, monkeypatch, capsys):

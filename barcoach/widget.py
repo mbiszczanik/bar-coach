@@ -11,6 +11,7 @@ import ctypes
 import difflib
 import os
 import re
+import signal
 import sys
 import tempfile
 from dataclasses import dataclass
@@ -430,6 +431,15 @@ def install_config(source: Path, live: Path, accept_changes: bool = False, say=p
             raise InstallError("these entries of the live config are missing or different:\n" + "\n".join(lost)
                                + "\nnothing was changed; pass --accept-changes to install anyway")
 
+    # An interrupt between a rename and its bookkeeping would skip the rollback; the swap takes milliseconds.
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        _swap(data, old, new_path, live, say)
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
+def _swap(data: bytes, old: bytes | None, new_path: Path, live: Path, say) -> None:
     copy = moved = None
     staged = installed = False
     try:
@@ -445,6 +455,9 @@ def install_config(source: Path, live: Path, accept_changes: bool = False, say=p
             if moved.read_bytes() != old:
                 raise OSError(f"{live} was saved by another program meanwhile")
         _move(new_path, live)
+        if live.read_bytes() != data:
+            _move(live, new_path)
+            raise OSError(f"{new_path} was changed by another program meanwhile")
         installed = True
     except BaseException as e:
         note = ""
@@ -456,7 +469,12 @@ def install_config(source: Path, live: Path, accept_changes: bool = False, say=p
                 note = f"; the old config is in {moved}, rename it back to {live.name}"
         if staged and not installed:
             try:
-                os.unlink(new_path)
+                if new_path.read_bytes() == data:
+                    os.unlink(new_path)
+                else:
+                    note += f"; the other program's version is kept in {new_path}"
+            except FileNotFoundError:
+                pass
             except OSError:
                 note += f"; {new_path} is left over"
         if not isinstance(e, OSError):
