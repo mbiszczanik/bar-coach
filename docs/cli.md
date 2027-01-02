@@ -129,7 +129,7 @@ the folder slug and exports that map only. `--out` replaces the whole file throu
 temporary file and a rename. It needs no user id and no database and makes no request.
 
 `widget --install FILE --to LIVE` is the only command that writes into the BAR data folder. It
-puts a generated config in place of the live one:
+puts a generated config in place of the live one, whose name must be `barcoach_checklist.lua`:
 
 - It prints every difference between the two and saves the live config as the next unused
   `.bakN` beside it. Then it renames the live config to another `.bakN` and a complete `.new`
@@ -142,7 +142,8 @@ puts a generated config in place of the live one:
   reminder without a time, whatever the options.
 - It changes nothing when a `.new` file exists, or when LIVE is missing while a `.bakN` exists:
   an earlier run failed or was interrupted. When a step fails, it tries to rename the old config
-  back and leaves the files it made, `.new` included. The message says which config is at LIVE and
+  back and leaves the files it made, `.new` included. A file another program saved at LIVE
+  meanwhile stays there. The message says which config is at LIVE and
   names the files: look at `.new`, then delete it before the next run.
 - An empty lock file in the system's temporary folder keeps two installations apart. It stays
   there; it blocks only while an installation runs.

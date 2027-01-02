@@ -315,6 +315,33 @@ def test_save_into_the_backup_after_the_swap_is_reported(files, monkeypatch, cap
     assert "another program saved the old config" in err and "installed" not in out
 
 
+def test_file_another_program_puts_at_the_live_name_stays(files, monkeypatch, capsys):
+    source, live = files
+    real = widget._move
+
+    def move(src, dst):
+        real(src, dst)
+        if src.suffix == ".new":        # an editor that saves by replacing the file
+            saved = live.with_name("editor.tmp")
+            saved.write_text("editor")
+            saved.replace(live)
+
+    monkeypatch.setattr(widget, "_move", move)
+    assert run(source, live) == 7
+    assert folder(live) == {"": "editor", ".bak1": OLD, ".bak2": OLD}
+    err = capsys.readouterr().err
+    assert "not verified" in err and "the old config is in" in err and "rename it back" not in err
+
+
+@pytest.mark.parametrize("name", ["barcoach_checklist.lua.", "barcoach_checklist.lua ", "other.lua"])
+def test_another_name_for_the_live_config_is_refused(files, capsys, name):
+    source, live = files
+    live.rename(live.with_name(live.name + ".bak2"))        # an interrupted installation
+    assert run(source, str(live.parent / name)) == 7
+    assert folder(live) == {".bak2": OLD}
+    assert "the file name must be" in capsys.readouterr().err
+
+
 def test_old_config_returns_when_the_new_one_vanishes(files, monkeypatch, capsys):
     source, live = files
     real = widget._move
@@ -339,6 +366,7 @@ def test_old_config_returns_when_the_new_one_vanishes(files, monkeypatch, capsys
     ("tech = { {", "extra = 5, tech = { {", "lists.extra must be a table"),
     ('by = "1:30"', "by = 90", "lists.front.build.arm[2].by"),
     ("count = 3", "count = 0", "lists.front.build.arm[2].count"),
+    ("build = { arm", "build = { veh = {}, arm", "lists.front.build must be either factions or the openings"),
     ("x = 1,", "", 'spots["Map One"][1]'),
 ])
 def test_config_the_widget_cannot_use_is_refused(files, capsys, old, new, where):
@@ -445,6 +473,12 @@ def test_everything_accepted_is_valid_lua(tmp_path):
         f.write_bytes(text.encode())
         r = subprocess.run(["luajit", "-", str(f)], input="assert(loadfile(arg[1]))", capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
+
+
+def test_addition_among_repeated_entries_loses_nothing():
+    a, b = parse_lua_data(b"return { 1, 1, 1 }"), parse_lua_data(b"return { 1, 2, 1, 1 }")
+    assert config_changes(a, b) == (["+ : 2"], [])
+    assert config_changes(b, a)[1]
 
 
 def test_changes_tell_types_apart():

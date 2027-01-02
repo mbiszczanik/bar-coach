@@ -166,6 +166,9 @@ def write_atomic(out: Path, text: str) -> None:
 
 # --- installing the config -----------------------------------------------------------------------
 
+LIVE_NAME = "barcoach_checklist.lua"      # the only name the widget reads
+
+
 class InstallError(RuntimeError):
     """The config was not installed, or needs the player's attention; the message says which files exist."""
 
@@ -334,6 +337,8 @@ def check_config(config: dict) -> None:
         need(isinstance(build, dict), f"{where}.build", "a table")
         blocks = list(tables(build, f"{where}.build"))
         if b"veh" in build or b"bots" in build:
+            # With one opening present the widget looks nowhere else, so steps beside it would never show.
+            need(build.keys() <= {b"veh", b"bots"}, f"{where}.build", "either factions or the openings veh and bots, not both")
             blocks = [b for name, opening in blocks for b in tables(opening, name)]
         for name, steps in blocks:
             for at, step in tables(steps, name, items=True):
@@ -394,6 +399,14 @@ def config_changes(old, new, path: str = "") -> tuple[list[str], list[str]]:
     # Entries without a name (reminders, spots, build steps) are compared as an ordered list, so an
     # added one does not make every later one look changed.
     a, b = ([_show(x) for x in items] for items in (old_items, new_items))
+    added, n = [], 0
+    for x in b:
+        if n < len(a) and x == a[n]:
+            n += 1
+        else:
+            added.append(f"+ {path}: {x}")
+    if n == len(a):     # nothing but additions; difflib can pair repeated entries so that one looks removed
+        return every + added, lost
     for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         if op != "equal":
             gone = [f"- {path}: {x}" for x in a[i:j]]
@@ -473,6 +486,9 @@ def install_config(source: Path, live: Path, accept_changes: bool = False, say=p
 
     Nothing is ever overwritten or deleted: every create and rename here fails when its target exists.
     """
+    # Another spelling of the same file (a trailing dot, a short name) would miss its lock and its backups.
+    if live.name != LIVE_NAME:
+        raise InstallError(f"{live}: the file name must be {LIVE_NAME}; nothing was changed")
     try:
         data = source.read_bytes()
         table = parse_lua_data(data)
@@ -535,6 +551,7 @@ def _swap(data: bytes, old: bytes | None, new_path: Path, live: Path, say) -> No
             moved = target
             if moved.read_bytes() != old:
                 raise OSError(f"{live} was saved by another program meanwhile")
+        ours = os.stat(new_path)
         _move(new_path, live)
         swapped = True
         if live.read_bytes() != data:
@@ -545,7 +562,9 @@ def _swap(data: bytes, old: bytes | None, new_path: Path, live: Path, say) -> No
         notes = [str(e) or "interrupted"]
         if swapped:
             try:
-                _move(live, new_path)
+                # A file that another program put there stays: it is that program's save.
+                if os.path.samestat(os.stat(live), ours):
+                    _move(live, new_path)
             except OSError:
                 pass        # the name may be free all the same, so the old config is tried below
         restored = False
@@ -555,7 +574,7 @@ def _swap(data: bytes, old: bytes | None, new_path: Path, live: Path, say) -> No
                 restored = True
                 notes.append("the old config is back in place")
             except OSError:
-                notes.append(f"the old config is in {moved}, rename it back to {live.name}")
+                notes.append(f"the old config is in {moved}" + ("" if os.path.lexists(live) else f", rename it back to {live.name}"))
         if copied:
             notes.append(f"backup: {copy}")
         elif copy is not None and os.path.lexists(copy):
