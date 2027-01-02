@@ -438,6 +438,33 @@ check("missing faction block does not fail", okCor and draw() == "")
 check("missing faction block is reported", echoed("no build order for cor in list front (veh)"))
 os.remove(variantCfg)
 
+-- A reminder with a faction shows only to that faction; before the faction is known it is held back.
+local factionCfg = os.tmpname()
+f = io.open(factionCfg, "w")
+f:write('return { position = "front", lists = { front = { { at = "1:00", text = "all" },\n'
+	.. ' { at = "1:00", text = "armonly", faction = "arm" }, { at = "1:00", text = "coronly", faction = "cor" } },\n'
+	.. ' typo = { { at = "1:00", text = "bad", faction = "armada" } } } }\n')
+f:close()
+reset({ config = factionCfg })
+built(9)
+at(60)
+check("matching and common reminders show", shows("all") and shows("armonly"))
+check("another faction's reminder is hidden", not shows("coronly"))
+reset({ config = factionCfg })
+at(60)
+check("unknown faction: only the common reminder shows", shows("all") and not shows("only"))
+built(19)
+at(65)
+check("a held reminder shows once its faction is known", shows("coronly") and not shows("armonly"))
+reset({ config = factionCfg })
+at(60)
+built(9)
+at(80)
+check("a held reminder does not show after its time", draw() == "")
+widget:TextCommand("barcoach typo")
+check("an unknown faction value is reported", echoed("list typo, reminder 1:00: faction must be arm, cor or leg"))
+os.remove(factionCfg)
+
 if failures > 0 then
 	os.exit(1)
 end

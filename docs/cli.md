@@ -69,6 +69,23 @@ with `fires` (null when it cannot be decided), `strength`, `reason` and `inputs`
 candidate explains why in `notes`. `playbook.levers` lists the playbook's `levers`.
 The rules are in `docs/metrics.md`.
 
+## losses
+
+`losses [MATCH] [--until M:SS]`: what destroyed your structures and constructors in one
+match, one row per loss in order of time, read from `data/raw`.
+
+- `MATCH`: as in `analyze`.
+- `--until M:SS`: leave out losses after this game time.
+
+Columns: when the unit was lost, when you started it, its name, the type of the unit that
+destroyed it, the distance between the two on the map and that type's weapon range, both in
+game units. A range of 0 means the data gives none. `?` means the
+event names no attacker, for example an explosion next to it. The list follows
+`metal_lost` (`docs/metrics.md`): only units you started yourself, without the ones removed on
+purpose, and without the commander. It names no player.
+
+Exit 6 when the match is unknown or has no events in `data/raw`.
+
 ## explore
 
 `explore [--map NAME] [--spot LABEL]`: for each map and position, test which metrics

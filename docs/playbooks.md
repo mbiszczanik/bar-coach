@@ -52,6 +52,7 @@ spots:                      # start positions of this spot, from "/luaui barcoac
 reminders:
   - at: "6:30"              # m:ss
     text: 4 T2 extractors, then the advanced geothermal
+    faction: arm            # optional: arm, cor or leg; default: every faction
 build:                      # faction blocks (arm, cor, leg) ...
   arm:
     - unit: armnanotc       # must start with its faction key
@@ -63,7 +64,8 @@ build:                      # faction blocks (arm, cor, leg) ...
   (`Supreme Isthmus v2.1` is `supreme-isthmus-v2-1`); `widget` refuses a playbook with
   `spots` whose `map` is missing or does not match.
 - `spots` takes finite, non-negative `x` and `z`; record both sides of a mirrored map.
-- `reminders` take a non-empty `text` and an `at` as `m:ss`.
+- `reminders` take a non-empty `text` and an `at` as `m:ss`. With the optional `faction`
+  (`arm`, `cor` or `leg`) the widget shows the reminder only to a player of that faction.
 - `build` holds either faction blocks directly, or opening variants chosen by your
   first factory, `build.veh.<faction>` and `build.bots.<faction>`; mixing the two is an
   error. A unit name that is valid but unknown to the game is reported by the widget in

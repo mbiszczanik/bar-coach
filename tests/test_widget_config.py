@@ -45,6 +45,13 @@ def test_plain_build_format(tmp_path: Path) -> None:
     assert "veh" not in text
 
 
+def test_reminder_faction_is_written_only_when_set(tmp_path: Path) -> None:
+    write(tmp_path, "map-one", "geo", playbook(REMINDER + '  - at: "6:00"\n    text: Two\n    faction: cor\n'))
+    text = build_config(collect(tmp_path / "playbooks"))
+    assert '{ at = "5:00", text = "Bank metal" },' in text
+    assert '{ at = "6:00", text = "Two", faction = "cor" },' in text
+
+
 def test_spots_only_playbook_gets_an_empty_list(tmp_path: Path) -> None:
     write(tmp_path, "map-one", "geo", playbook(SPOTS))
     text = build_config(collect(tmp_path / "playbooks"))
@@ -147,6 +154,8 @@ def bad(extra: str) -> str:
     ("reminders:\n  - at: \"1:00\"\n    text: \"\"\n", 2),
     ("reminders:\n  - at: \"1:00\"\n", 2),
     ("reminders:\n  - at: \"1:75\"\n    text: x\n", 2),
+    ("reminders:\n  - at: \"1:00\"\n    text: x\n    faction: armada\n", 2),
+    ("reminders:\n  - at: \"1:00\"\n    text: x\n    faction:\n", 2),
 ])
 def test_rejections_name_file_and_line(extra: str, n: int) -> None:
     # n: the 1-based line of `extra` that is at fault; the yaml block starts on line 4 of the file
@@ -191,6 +200,7 @@ def test_command_nothing_to_export_exits_6(tmp_path: Path) -> None:
     playbook("map: Elsewhere\nspots:\n  - x: 1\n    z: 2\n"),
     playbook('build:\n  arm:\n    - unit: cormex\n      count: 1\n      by: "0:40"\n'),
     playbook('build:\n  arm:\n    - unit: armmex\n      count: 0\n      by: "0:40"\n'),
+    playbook('reminders:\n  - at: "1:00"\n    text: x\n    faction: armada\n'),
 ])
 def test_command_failure_writes_no_file_and_keeps_old(tmp_path: Path, text: str) -> None:
     write(tmp_path, "map-one", "geo", text)

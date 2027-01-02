@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from barcoach.playbook import Build, BuildStep, Playbook, load_text_playbook, slug
+from barcoach.playbook import Build, BuildStep, Playbook, Reminder, load_text_playbook, slug
 
 DEFAULTS = (("showSeconds", "12"), ("energyWarning", "true"), ("showBuild", "4"))
 
@@ -100,6 +100,11 @@ def _factions(blocks: dict[str, tuple[BuildStep, ...]], pad: str) -> list[str]:
     return out
 
 
+def _reminder(r: Reminder) -> str:
+    faction = f", faction = {lua_str(r.faction)}" if r.faction else ""
+    return f"{{ at = {lua_str(r.at)}, text = {lua_str(r.text)}{faction} }},"
+
+
 def _build(b: Build, pad: str) -> list[str]:
     out = [f"{pad}build = {{"]
     if b.openings:
@@ -135,7 +140,7 @@ def build_config(entries: list[Entry]) -> str:
     out.append("\tlists = {")
     for e, name in zip(entries, names):
         out.append(f"\t\t[{lua_str(name)}] = {{")
-        out += [f"\t\t\t{{ at = {lua_str(r.at)}, text = {lua_str(r.text)} }}," for r in e.pb.reminders]
+        out += [f"\t\t\t{_reminder(r)}" for r in e.pb.reminders]
         if e.pb.build:
             out += _build(e.pb.build, "\t\t\t")
         out.append("\t\t},")
