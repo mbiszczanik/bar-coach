@@ -73,5 +73,5 @@ Gex API --sync--> data/raw/<game_id>/*.json.gz --sync / import-raw--> data/barco
 | 4 | API or network error |
 | 5 | Payload shape changed, metric computation failed, or `import-raw` had failures |
 | 6 | Match not found or not analysable; nothing to explore, trend or render (nothing computed, or no playbooks); too little build-order data |
-| 7 | Player model not written (malformed markers or write error), or `render` found a malformed or non-UTF-8 playbook |
+| 7 | Player model not written (malformed markers or write error), `render` or `widget` found a malformed or non-UTF-8 playbook, or `widget --install` did not install the config |
 | 130 | Interrupted; progress so far is saved |

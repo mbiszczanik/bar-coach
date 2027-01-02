@@ -2,13 +2,20 @@
 
 `build_config` turns the playbooks' `map`, `spots`, `reminders` and `build` keys into the Lua
 table the widget loads (`LuaUI/Config/barcoach_checklist.lua`); `write_atomic` replaces the
-output file as a whole. Nothing here reads or writes the BAR data folder.
+output file as a whole. Only `install_config` touches the BAR data folder, at the path the player passes.
 """
 
 from __future__ import annotations
 
+import ctypes
+import difflib
+import hashlib
 import os
+import re
+import signal
+import sys
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -155,3 +162,430 @@ def write_atomic(out: Path, text: str) -> None:
         except OSError:
             pass
         raise
+
+
+# --- installing the config -----------------------------------------------------------------------
+
+LIVE_NAME = "barcoach_checklist.lua"      # the only name the widget reads
+
+
+class InstallError(RuntimeError):
+    """The config was not installed, or needs the player's attention; the message says which files exist."""
+
+
+_LUA_TOKEN = re.compile(rb"""
+    (?P<skip>[ \t\r\n\f\v]+|--\[(?P<ceq>=*)\[(?P<cbody>.*?)\](?P=ceq)\]|--(?!\[=*\[)[^\r\n]*)
+  | (?P<long>\[(?P<eq>=*)\[(?P<body>.*?)\](?P=eq)\])
+  | (?P<str>"(?:[^"\\\r\n]|\\(?:[abfnrtv\\"'\n]|[0-9]{1,3}))*"|'(?:[^'\\\r\n]|\\(?:[abfnrtv\\"'\n]|[0-9]{1,3}))*')
+  | (?P<num>-?(?:0[xX][0-9a-fA-F]+|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)(?![A-Za-z0-9_.]))
+  | (?P<name>[A-Za-z_][A-Za-z0-9_]*)
+  | (?P<op>[{}\[\]=,;])
+""", re.S | re.X)
+_LUA_KEYWORDS = frozenset(
+    b"and break do else elseif end false for function goto if in local nil not or repeat return then true until while".split())
+_LUA_ESCAPES = {b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n", b"r": b"\r", b"t": b"\t", b"v": b"\v"}
+_MAX_REGISTERS = 200     # stock Lua 5.1 fails at 250: each open table holds a few, plus up to 50 pending items
+_MAX_VALUES = 30_000     # LuaJIT compiles at most 65,536 constants; a value needs up to two
+
+
+def _lua_string(body: bytes) -> bytes:
+    def one(m: re.Match) -> bytes:
+        e = m.group(1)
+        if not e.isdigit():
+            return _LUA_ESCAPES.get(e, e)
+        if int(e) > 255:
+            raise ValueError("a string escape above \\255")
+        return bytes([int(e)])
+    return re.sub(rb"\\([0-9]{1,3}|.)", one, body, flags=re.S)
+
+
+def parse_lua_data(data: bytes) -> dict:
+    """The table of a data-only Lua file (`return { ... }`), read without running it. ValueError otherwise.
+
+    Takes only what a checklist config holds: nested tables, strings, numbers and booleans. The widget
+    loads the file with an empty environment, so a file with calls or variables would not work there either.
+    """
+    tokens: list[tuple[str, bytes, int]] = []
+    at, line = 0, 1
+    if b"\0" in data:
+        raise ValueError("not a text file")
+    while at < len(data):
+        m = _LUA_TOKEN.match(data, at)
+        # Lua 5.1, which the game uses, refuses a [[ inside [[...]].
+        if m is None or (m["eq"] == b"" and b"[[" in m["body"]) or (m["ceq"] == b"" and b"[[" in m["cbody"]):
+            raise ValueError(f"line {line}: not plain Lua data")
+        kind = next(k for k in ("skip", "long", "str", "num", "name", "op") if m.group(k) is not None)
+        if kind != "skip":
+            tokens.append((kind, m.group(), line))
+        line += m.group().count(b"\n")
+        at = m.end()
+    if sum(kind != "op" or text == b"{" for kind, text, _ in tokens) > _MAX_VALUES:
+        raise ValueError(f"more than {_MAX_VALUES} names and values, too many for Lua to load safely")
+    tokens.append(("end", b"", data.count(b"\n") + 1))
+    pos = 0
+
+    def fail(want: str) -> ValueError:
+        kind, text, line = tokens[pos]
+        got = "the end of the file" if kind == "end" else repr(text.decode("utf-8", "replace"))
+        return ValueError(f"line {line}: expected {want}, got {got}")
+
+    def take(text: bytes, want: str) -> None:
+        nonlocal pos
+        if tokens[pos][0] not in ("op", "name") or tokens[pos][1] != text:
+            raise fail(want)
+        pos += 1
+
+    def value(used: int):
+        nonlocal pos
+        kind, text, line = tokens[pos]
+        if text == b"{" and kind == "op":
+            return table(used + 3)
+        if kind == "str":
+            out = _lua_string(text[1:-1])
+        elif kind == "long":
+            out = re.sub(rb"\r\n|\n\r|\r|\n", b"\n", _LUA_TOKEN.match(text)["body"]).removeprefix(b"\n")
+        elif kind == "num":
+            out = int(text, 16) if b"x" in text.lower() else float(text)
+            if abs(out) >= 1e15:
+                raise ValueError(f"line {line}: number out of range")
+            if out == int(out):
+                out = int(out)
+        elif kind == "name" and text in (b"true", b"false"):
+            out = text == b"true"
+        else:
+            raise fail("a table, string, number, true or false")
+        pos += 1
+        return out
+
+    def table(used: int) -> dict:
+        nonlocal pos
+        if used > _MAX_REGISTERS:
+            raise ValueError(f"line {tokens[pos][2]}: tables nested too deeply for Lua")
+        take(b"{", "'{'")
+        out: dict = {}
+        n = 0
+        while tokens[pos][1] != b"}" or tokens[pos][0] != "op":
+            kind, text, line = tokens[pos]
+            if kind == "op" and text == b"[":
+                pos += 1
+                key = value(used)
+                if isinstance(key, (dict, bool)):
+                    raise ValueError(f"line {line}: a table key must be a string or a number")
+                take(b"]", "']'")
+                take(b"=", "'='")
+            elif kind == "name" and text not in _LUA_KEYWORDS:
+                pos += 1
+                key = text
+                take(b"=", "'='")
+            else:
+                n += 1
+                key = n
+            item = value(used + min(n, 50))
+            if key in out:
+                raise ValueError(f"line {line}: {_show_key(key)} is set twice")
+            out[key] = item
+            if tokens[pos][0] == "op" and tokens[pos][1] in b",;":
+                pos += 1
+            elif tokens[pos][1] != b"}":
+                raise fail("',' or '}'")
+        pos += 1
+        return out
+
+    take(b"return", "'return'")
+    result = table(3)
+    if tokens[pos][:2] == ("op", b";"):
+        pos += 1
+    if tokens[pos][0] != "end":
+        raise fail("the end of the file")
+    return result
+
+
+def check_config(config: dict) -> None:
+    """ValueError when a field the widget reads has a type it does not expect: it would stop with a Lua error."""
+    def need(ok: bool, where: str, want: str) -> None:
+        if not ok:
+            raise ValueError(f"{where} must be {want}")
+
+    def number(v) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+    def clock(v) -> bool:
+        return isinstance(v, bytes) and re.fullmatch(rb"[0-9]+:[0-9]{2}", v) is not None
+
+    def tables(parent: dict, where: str, items: bool = False):
+        for key, v in parent.items():
+            if not items or isinstance(key, int):
+                shown = _show_key(key)
+                name = where + (shown if shown[0] == "[" else f".{shown}")
+                need(isinstance(v, dict), name, "a table")
+                yield name, v
+
+    for key, kind, want in ((b"position", bytes, "a string"), (b"energyWarning", bool, "true or false"),
+                            (b"spots", dict, "a table"), (b"lists", dict, "a table"), (b"buildPanel", dict, "a table")):
+        need(key not in config or isinstance(config[key], kind), key.decode(), want)
+    for key in (b"showSeconds", b"showBuild"):
+        need(key not in config or number(config[key]), key.decode(), "a number")
+    for where, spots in tables(config.get(b"spots", {}), "spots"):
+        for at, spot in tables(spots, where, items=True):
+            need(number(spot.get(b"x")) and number(spot.get(b"z")), at, "a spot with numbers x and z")
+            need(isinstance(spot.get(b"list"), bytes), f"{at}.list", "a string")
+    for where, items in tables(config.get(b"lists", {}), "lists"):
+        for at, item in tables(items, where, items=True):
+            need(clock(item.get(b"at")), f"{at}.at", "a time like \"5:00\"")
+            need(isinstance(item.get(b"text"), bytes), f"{at}.text", "a string")
+        build = items.get(b"build", {})
+        need(isinstance(build, dict), f"{where}.build", "a table")
+        blocks = list(tables(build, f"{where}.build"))
+        if b"veh" in build or b"bots" in build:
+            # With one opening present the widget looks nowhere else, so steps beside it would never show.
+            need(build.keys() <= {b"veh", b"bots"}, f"{where}.build", "either factions or the openings veh and bots, not both")
+            blocks = [b for name, opening in blocks for b in tables(opening, name)]
+        for name, steps in blocks:
+            for at, step in tables(steps, name, items=True):
+                count = step.get(b"count")
+                need(isinstance(step.get(b"unit"), bytes), f"{at}.unit", "a string")
+                need(number(count) and count >= 1 and count == int(count), f"{at}.count", "a whole number of at least 1")
+                need(clock(step.get(b"by")), f"{at}.by", "a time like \"5:00\"")
+
+
+def _show_key(key) -> str:
+    """A bare name only where Lua allows one, so no key can pass for other fields."""
+    if isinstance(key, bytes) and re.fullmatch(rb"[A-Za-z_][A-Za-z0-9_]*", key):
+        return key.decode()
+    return f"[{_show(key)}]"
+
+
+def _show(v) -> str:
+    """One value as text; two values are the same exactly when their text is."""
+    if isinstance(v, dict):
+        items, named = _parts(v)
+        return "{ " + ", ".join([_show(x) for x in items] + [f"{_show_key(k)} = {_show(v[k])}" for k in named]) + " }"
+    if isinstance(v, bool):
+        return str(v).lower()
+    return lua_str(v.decode("utf-8", "surrogateescape")) if isinstance(v, bytes) else repr(v)
+
+
+def _parts(t: dict) -> tuple[list, list]:
+    """The entries 1..n in order, and every other key, sorted."""
+    n = 0
+    while n + 1 in t:
+        n += 1
+    rest = [k for k in t if isinstance(k, bytes) or k not in range(1, n + 1)]
+    return [t[i] for i in range(1, n + 1)], sorted(rest, key=lambda k: (isinstance(k, bytes), k))
+
+
+def config_changes(old, new, path: str = "") -> tuple[list[str], list[str]]:
+    """Every difference from `old` to `new`, and those that drop or change something `old` has."""
+    if not (isinstance(old, dict) and isinstance(new, dict)):
+        if type(old) is type(new) and old == new:
+            return [], []
+        line = f"~ {path}: {_show(old)} -> {_show(new)}"
+        return [line], [line]
+    every: list[str] = []
+    lost: list[str] = []
+    (old_items, old_named), (new_items, new_named) = _parts(old), _parts(new)
+    for key in dict.fromkeys(old_named + new_named):
+        name = _show_key(key)
+        where = f"{path}.{name}" if path and name[0] != "[" else path + name
+        if key not in new_named:
+            every.append(f"- {where}: {_show(old[key])}")
+            lost.append(every[-1])
+        elif key not in old_named:
+            every.append(f"+ {where}: {_show(new[key])}")
+        else:
+            a, b = config_changes(old[key], new[key], where)
+            every += a
+            lost += b
+    # Entries without a name (reminders, spots, build steps) are compared as an ordered list, so an
+    # added one does not make every later one look changed.
+    a, b = ([_show(x) for x in items] for items in (old_items, new_items))
+    added, n = [], 0
+    for x in b:
+        if n < len(a) and x == a[n]:
+            n += 1
+        else:
+            added.append(f"+ {path}: {x}")
+    if n == len(a):     # nothing but additions; difflib can pair repeated entries so that one looks removed
+        return every + added, lost
+    for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op != "equal":
+            gone = [f"- {path}: {x}" for x in a[i:j]]
+            every += gone + [f"+ {path}: {x}" for x in b[k:m]]
+            lost += gone
+    return every, lost
+
+
+def _move(src: Path, dst: Path) -> None:
+    """Rename `src` to `dst`, failing when `dst` exists (`os.rename` replaces it outside Windows)."""
+    if os.name == "nt":
+        os.rename(src, dst)
+        return
+    # A hard link plus unlink would also refuse, but could delete a file an editor saves in between.
+    libc = ctypes.CDLL(None, use_errno=True)
+    a, b = os.fsencode(src), os.fsencode(dst)
+    try:
+        if sys.platform == "darwin":
+            failed = libc.renamex_np(a, b, 4)                   # RENAME_EXCL
+        else:
+            failed = libc.renameat2(-100, a, -100, b, 1)        # AT_FDCWD, RENAME_NOREPLACE
+    except AttributeError:
+        raise OSError("this system has no rename that refuses to overwrite") from None
+    if failed:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), str(src), None, str(dst))
+
+
+def _create(path: Path, data: bytes) -> None:
+    """Write a new file and read it back; FileExistsError when it exists. Never deletes the file."""
+    with open(path, "xb") as fh:
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+    if path.read_bytes() != data:
+        raise OSError(f"{path} does not hold what was written")
+
+
+@contextmanager
+def _lock(live: Path):
+    """One installation per live config at a time. The system drops the lock when the process ends."""
+    # Outside the game folder, so a refused installation leaves that folder untouched.
+    # shortcut: two runs with different temp folders do not see each other; `.new` still stops most of those.
+    try:
+        target = os.path.normcase(os.path.join(os.path.realpath(live.parent), live.name))
+        name = hashlib.sha256(os.fsencode(target)).hexdigest()[:16]
+        path = Path(tempfile.gettempdir()) / f"barcoach-{name}.lock"
+        fh = open(path, "ab")
+    except OSError as e:
+        raise InstallError(f"{e}; nothing was changed") from None
+    with fh:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as e:
+            raise InstallError(f"{path} cannot be locked, another installation may be running ({e}); "
+                               "nothing was changed") from None
+        yield
+
+
+def _backups(live: Path) -> list[tuple[int, str]]:
+    """Number and file name of the existing `<live>.bakN` files, ascending."""
+    name = re.compile(re.escape(live.name) + r"\.bak([0-9]+)", re.I)
+    return sorted((int(m.group(1)), p.name) for p in live.parent.iterdir() if (m := name.fullmatch(p.name)))
+
+
+def _next_backup(live: Path) -> Path:
+    return live.with_name(f"{live.name}.bak{max(_backups(live), default=(0, ''))[0] + 1}")
+
+
+def install_config(source: Path, live: Path, accept_changes: bool = False, say=print) -> None:
+    """Put `source` in place of `live`, keeping the old file as a backup; InstallError when it did not.
+
+    Nothing is ever overwritten or deleted: every create and rename here fails when its target exists.
+    """
+    # Another spelling of the same file (a trailing dot, a short name) would miss its lock and its backups.
+    if live.name != LIVE_NAME:
+        raise InstallError(f"{live}: the file name must be {LIVE_NAME}; nothing was changed")
+    try:
+        data = source.read_bytes()
+        table = parse_lua_data(data)
+        check_config(table)
+    except (OSError, ValueError) as e:
+        raise InstallError(f"{source}: {e}; nothing was changed") from None
+    with _lock(live):
+        _install(data, table, live, accept_changes, say)
+
+
+def _install(data: bytes, table: dict, live: Path, accept_changes: bool, say) -> None:
+    new_path = live.with_name(live.name + ".new")
+    try:
+        backups = _backups(live)
+        if os.path.lexists(new_path):
+            raise InstallError(f"{new_path} exists: an earlier installation failed or was interrupted; look at it, then delete it; nothing was changed")
+        if not os.path.lexists(live):
+            if backups:
+                names = ", ".join(name for _, name in backups)
+                raise InstallError(f"{live} is missing but {names} exist in {live.parent}: an installation was "
+                                   "interrupted; rename the right one back first; nothing was changed")
+            old = None
+        else:
+            old = live.read_bytes()
+    except OSError as e:
+        raise InstallError(f"{e}; nothing was changed") from None
+
+    if old is not None:
+        try:
+            current = parse_lua_data(old)
+        except ValueError as e:
+            raise InstallError(f"{live}: {e}; it cannot be compared, so nothing was changed") from None
+        every, _ = config_changes(current, table)
+        say("\n".join(every) if every else "no differences")
+        plan = [{k: t[k] for k in (b"lists", b"spots") if k in t} for t in (current, table)]
+        lost = config_changes(*plan)[1]
+        if lost and not accept_changes:
+            raise InstallError("these entries of the live config are missing or different:\n" + "\n".join(lost)
+                               + "\nnothing was changed; pass --accept-changes to install anyway")
+
+    # An interrupt between a rename and its bookkeeping would skip the rollback; the swap takes milliseconds.
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        _swap(data, old, new_path, live, say)
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
+def _swap(data: bytes, old: bytes | None, new_path: Path, live: Path, say) -> None:
+    copy = moved = None
+    copied = swapped = False
+    try:
+        _create(new_path, data)
+        if old is not None:
+            copy = _next_backup(live)
+            _create(copy, old)
+            copied = True
+            target = _next_backup(live)
+            _move(live, target)
+            moved = target
+            if moved.read_bytes() != old:
+                raise OSError(f"{live} was saved by another program meanwhile")
+        ours = os.stat(new_path)
+        _move(new_path, live)
+        swapped = True
+        if live.read_bytes() != data:
+            raise OSError("another program changed the new config meanwhile")
+        if moved is not None and moved.read_bytes() != old:
+            raise OSError("another program saved the old config meanwhile")
+    except BaseException as e:
+        notes = [str(e) or "interrupted"]
+        if swapped:
+            try:
+                # A file that another program put there stays: it is that program's save.
+                if os.path.samestat(os.stat(live), ours):
+                    _move(live, new_path)
+            except OSError:
+                pass        # the name may be free all the same, so the old config is tried below
+        restored = False
+        if moved is not None:
+            try:
+                _move(moved, live)
+                restored = True
+                notes.append("the old config is back in place")
+            except OSError:
+                notes.append(f"the old config is in {moved}" + ("" if os.path.lexists(live) else f", rename it back to {live.name}"))
+        if copied:
+            notes.append(f"backup: {copy}")
+        elif copy is not None and os.path.lexists(copy):
+            notes.append(f"{copy} may be incomplete, do not restore it")
+        # Not deleted here: another program may have saved into it.
+        if os.path.lexists(new_path):
+            notes.append(f"{new_path} is left over, look at it and delete it before the next run")
+        unverified = swapped and not restored and os.path.lexists(live)
+        text = (f"the config now at {live} is not verified: " if unverified else "not installed: ") + "; ".join(notes)
+        if not isinstance(e, OSError):
+            say(text)
+            raise
+        raise InstallError(text) from None
+    say(f"installed {live}" + (f"; backups: {copy.name}, {moved.name}" if moved else ""))
