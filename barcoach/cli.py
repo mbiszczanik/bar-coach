@@ -105,6 +105,14 @@ def _until(s: str) -> int:
     return v
 
 
+def _clock(s: str) -> int:
+    """`losses --until`: m:ss -> seconds, with no upper limit."""
+    m = re.fullmatch(r"([0-9]{1,4}):([0-5][0-9])", s)
+    if not m:
+        raise argparse.ArgumentTypeError(f"expected m:ss, got {s!r}")
+    return int(m.group(1)) * 60 + int(m.group(2))
+
+
 # Indirections so tests can swap in a MockTransport and a no-op sleep.
 def _transport() -> httpx.BaseTransport | None:
     return None
@@ -234,6 +242,19 @@ def _resolve_game_id(store: Store, user_id: int, ref: str) -> list[str]:
     return hits
 
 
+def _one_game_id(store: Store, user_id: int, ref: str) -> str | None:
+    """The single match `ref` names, or None after printing why there is none."""
+    hits = _resolve_game_id(store, user_id, ref)
+    if not hits:
+        print(f"no match for {ref!r} among your matches -- run `matches` to list them", file=sys.stderr)
+        return None
+    if len(hits) > 1:
+        shown = ", ".join(h[:8] for h in hits[:5])
+        print(f"ambiguous prefix {ref!r} matches {len(hits)} of your matches: {shown}", file=sys.stderr)
+        return None
+    return hits[0]
+
+
 def cmd_matches(args: argparse.Namespace) -> int:
     try:
         cfg = Config.from_env(root=Path(args.root) if args.root else None)
@@ -332,18 +353,9 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         print(str(e), file=sys.stderr)
         return 2
     with Store(cfg.db_path) as store:
-        hits = _resolve_game_id(store, cfg.user_id, args.match)
-        if not hits:
-            print(f"no match for {args.match!r} among your matches -- run `matches` to list them", file=sys.stderr)
+        gid = _one_game_id(store, cfg.user_id, args.match)
+        if gid is None:
             return 6
-        if len(hits) > 1:
-            shown = ", ".join(h[:8] for h in hits[:5])
-            print(
-                f"ambiguous prefix {args.match!r} matches {len(hits)} of your matches: {shown}",
-                file=sys.stderr,
-            )
-            return 6
-        gid = hits[0]
         m = store.match(gid)
         me = next((p for p in store.players(gid) if p["user_id"] == cfg.user_id), None)
         info = {
@@ -386,6 +398,28 @@ def cmd_analyze(args: argparse.Namespace) -> int:
             signals=signals,
         )
     print(to_json(analysis, include_rows=args.rows) if args.json else render_text(analysis))
+    return 0
+
+
+def cmd_losses(args: argparse.Namespace) -> int:
+    from barcoach.events import MatchEvents
+    from barcoach.losses import find_losses, render_losses
+
+    try:
+        cfg = Config.from_env(root=Path(args.root) if args.root else None)
+    except RuntimeError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    with Store(cfg.db_path) as store:
+        gid = _one_game_id(store, cfg.user_id, args.match)
+        if gid is None:
+            return 6
+        team = next(p["team_id"] for p in store.players(gid) if p["user_id"] == cfg.user_id)
+    raw = RawStore(cfg.raw_dir)
+    if not (raw.has(gid, "match") and raw.has_events(gid)):
+        print(f"match {gid[:8]} has no events in data/raw -- run `sync`", file=sys.stderr)
+        return 6
+    print(render_losses(find_losses(MatchEvents.from_raw(raw, gid), team, args.until)))
     return 0
 
 
@@ -615,6 +649,12 @@ def build_parser() -> argparse.ArgumentParser:
     an.add_argument("--json", action="store_true", help="machine-readable output for the analyze skill")
     an.add_argument("--rows", action="store_true", help="include per-metric rows in --json (large)")
     an.set_defaults(func=cmd_analyze)
+
+    ls = sub.add_parser("losses", help="what destroyed your structures and constructors in one match, and when (reads data/raw)")
+    ls.add_argument("match", nargs="?", default="latest", help="game id, unique id prefix, or 'latest' (default)")
+    ls.add_argument("--root", help="repo root (defaults to this checkout)")
+    ls.add_argument("--until", type=_clock, help="leave out losses after this time (m:ss)")
+    ls.set_defaults(func=cmd_losses)
 
     ex = sub.add_parser("explore", help="which metrics track skill on each map position (mirror pairs); stores the verdicts")
     ex.add_argument("--root", help="repo root (defaults to this checkout)")
