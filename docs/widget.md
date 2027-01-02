@@ -91,6 +91,11 @@ front = {
 - `unit` is the unit's internal name, `count` how many you have started since the game
   began, `by` the target time. A step is done when the count is reached, even if a later
   step finished first; the first unfinished step is the current one.
+- A step you skip does not hold the panel: once it is 30 s late and a later step is done,
+  the panel moves on to the next unfinished step and marks the skipped one `missed` while
+  it is still in view. Starting it afterwards still counts.
+- The panel shows the step before the current one, the current one and the next unfinished
+  ones; later steps you have already done are left out.
 - Counting starts with construction, so a building you cancel or lose still counts, and
   a unit an ally gives you counts too.
 - When the current step's time passes unfinished, one short beep plays, once per step. A
