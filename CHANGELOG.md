@@ -8,8 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- A `reference` skill: study a set of strong players in the separate data root `data/reference`, with the same commands as for your own matches, and draft playbooks from the top quartile's builds. It writes nothing into your own data.
 - Checklist reminders take an optional `faction` (`arm`, `cor` or `leg`): the widget shows such a reminder only to a player of that faction (`docs/playbooks.md`, `docs/widget.md`).
+- A `reference` skill: study a set of strong players in the separate data root `data/reference`, with the same commands as for your own matches, and draft playbooks from the top quartile's builds. It writes nothing into your own data.
 
 ### Changed
 
