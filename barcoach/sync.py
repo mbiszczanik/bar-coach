@@ -88,13 +88,15 @@ def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store, *, game_id
 
     if game_id is None:
         history = client.user_matches(cfg.user_id)
+    elif raw.has(game_id, "match") and raw.has_events(game_id):
+        history = [raw.read(game_id, "match")]   # complete on disk: nothing to ask Gex for
     else:
         m = client.match(game_id)
         if m is None:
             raise GexError(f"Gex does not know match {game_id}")
         if not isinstance(m, dict) or m.get("id") != game_id:
             raise SchemaError(f"match {game_id}: the answer is not that match")
-        # Without these a good stored match would lose its positions or its result.
+        # Without these the match would be stored with no positions or no result.
         teams = {t.get("teamID") for t in m.get("teams") or []}
         allies = {a.get("allyTeamID") for a in m.get("allyTeams") or []}
         players = m.get("players") or []

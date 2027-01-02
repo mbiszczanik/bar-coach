@@ -27,7 +27,7 @@ match into `data/raw` and the database. `--budget` caps the requests of this run
 1 to 300 (default 60). Running out of budget is a normal outcome: re-run later to
 continue. Exit 3 when some event fetches failed.
 
-- `--match ID`: fetch only this match (two requests), also one you watched and did not
+- `--match ID`: fetch only this match (two requests, none when it is already on disk), also one you watched and did not
   play. `ID` is the full id from the address of the match page on Gex. Its players join
   the cohorts other matches are compared with; your `matches` and `trends` stay your own.
 
