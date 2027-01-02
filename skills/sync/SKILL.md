@@ -47,7 +47,7 @@ address). If it is missing, ask the user for their own; never invent one.
    Show them verbatim. If the run aborted after consecutive failures, say
    so and suggest trying again later -- the server may be struggling.
 
-3a. Always run `compute` after `sync`, even when `sync` exited 3 -- it is
+3a. Except for the pending single match of step 1, always run `compute` after `sync`, even when `sync` exited 3 -- it is
     idempotent and only touches missing or stale matches. `compute` exit
     code 5 means one or more matches failed to compute; the errors are
     printed. Show them verbatim. Metrics for the other matches are in place.

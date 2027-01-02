@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 
 from barcoach.config import Config
 from barcoach.gex import GexClient, GexError, RequestBudgetExceeded
@@ -88,20 +89,24 @@ def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store, *, game_id
 
     if game_id is None:
         history = client.user_matches(cfg.user_id)
-    elif raw.has(game_id, "match") and raw.has_events(game_id):
-        history = [raw.read(game_id, "match")]   # complete on disk: nothing to ask Gex for
+    elif raw.has(game_id, "match") and _is_processed(stored := raw.read(game_id, "match")):
+        history = [stored]   # its metadata is final: nothing to ask Gex for but the events
     else:
         m = client.match(game_id)
         if m is None:
             raise GexError(f"Gex does not know match {game_id}")
         if not isinstance(m, dict) or m.get("id") != game_id:
             raise SchemaError(f"match {game_id}: the answer is not that match")
-        # Without these the match would be stored with no positions or no result.
-        teams = {t.get("teamID") for t in m.get("teams") or []}
-        allies = {a.get("allyTeamID") for a in m.get("allyTeams") or []}
+        # Processed metadata is never fetched again, so nothing incomplete may be stored.
         players = m.get("players") or []
-        if not players or any(p.get("teamID") not in teams or p.get("allyTeamID") not in allies for p in players):
+        teams = sorted(t.get("teamID", -1) for t in m.get("teams") or [])
+        allies = {a.get("allyTeamID") for a in m.get("allyTeams") or []}
+        if (not players or sorted(p.get("teamID", -1) for p in players) != teams
+                or any(p.get("allyTeamID") not in allies for p in players)):
             raise SchemaError(f"match {game_id}: players, teams or allyTeams are missing or incomplete")
+        with Store(Path(":memory:")) as scratch:   # raises on a missing field before anything is written
+            scratch.upsert_match(m, events_available=False)
+            scratch.upsert_players(m)
         history = [m]
     history.sort(key=lambda m: m.get("startTime") or "", reverse=True)
     report.matches_seen = len(history)

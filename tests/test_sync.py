@@ -423,15 +423,43 @@ def test_sync_one_match_refuses_an_unknown_or_wrong_match(cfg, fake_time, user_m
             sync(cfg, client, RawStore(cfg.raw_dir), store, game_id=PROCESSED_8V8)
 
 
-@pytest.mark.parametrize("key", ["players", "teams", "allyTeams"])
-def test_sync_one_match_stores_nothing_from_an_incomplete_answer(key, cfg, fake_time, user_matches, game_events):
+@pytest.mark.parametrize("broken", [
+    lambda m: m.update(players=[]),
+    lambda m: m.update(teams=[]),
+    lambda m: m.update(allyTeams=[]),
+    lambda m: m["players"].pop(),
+    lambda m: m.pop("map"),
+    lambda m: m["players"][0].pop("userID"),
+])
+def test_sync_one_match_rejects_an_incomplete_answer_and_keeps_what_is_stored(
+    broken, cfg, fake_time, user_matches, game_events
+):
     m = next(x for x in user_matches if x["id"] == PROCESSED_8V8)
-    client, _ = _one_match_client(cfg, fake_time, 200, {**m, key: []}, game_events)
-    with client, Store(cfg.db_path) as store:
-        with pytest.raises(SchemaError):
-            sync(cfg, client, RawStore(cfg.raw_dir), store, game_id=PROCESSED_8V8)
-        assert store.count_matches() == 0
-    assert not RawStore(cfg.raw_dir).has(PROCESSED_8V8, "match")
+    pending = {**m, "processing": {**m["processing"], "actionsParsed": None}}
+    bad = copy.deepcopy(m)
+    broken(bad)
+    raw = RawStore(cfg.raw_dir)
+    with Store(cfg.db_path) as store:
+        client, _ = _one_match_client(cfg, fake_time, 200, pending, game_events)
+        with client:
+            sync(cfg, client, raw, store, game_id=PROCESSED_8V8)
+        before = [tuple(p) for p in store.players(PROCESSED_8V8)]
+        client, _ = _one_match_client(cfg, fake_time, 200, bad, game_events)
+        with client, pytest.raises(SchemaError):
+            sync(cfg, client, raw, store, game_id=PROCESSED_8V8)
+        assert [tuple(p) for p in store.players(PROCESSED_8V8)] == before
+    assert raw.read(PROCESSED_8V8, "match") == pending
+
+
+def test_sync_one_match_resumes_with_a_budget_of_one(cfg, fake_time, user_matches, game_events):
+    m = next(x for x in user_matches if x["id"] == PROCESSED_8V8)
+    raw = RawStore(cfg.raw_dir)
+    with Store(cfg.db_path) as store:
+        for fetched in (0, 1):
+            fake = type("F", (), {"handler": staticmethod(lambda r: httpx.Response(
+                200, json=game_events if "game-event" in r.url.path else m))})
+            with make_client(cfg, fake, fake_time, budget=1) as client:
+                assert sync(cfg, client, raw, store, game_id=PROCESSED_8V8).events_fetched == fetched
 
 
 def test_sync_one_match_already_on_disk_makes_no_request(cfg, fake_time, user_matches, game_events):
