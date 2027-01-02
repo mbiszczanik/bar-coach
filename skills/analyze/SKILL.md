@@ -149,6 +149,15 @@ report does not contain. Below, "the user" is the player being coached.
    the order printed under "pct order"); for per-metric detail use the text
    table (no `--json`), or `--json --rows` when you need a specific row.
 
+## What destroyed the base
+
+When the user asks what destroyed their buildings or constructors, or when, run
+`python -m barcoach losses <match>` (`--until <m:ss>` for the early game) and answer from its
+rows: times, the unit types and the distance against the weapon range. `?` means the event names
+no attacker; do not guess one. A distance above every turret's range means the turrets could not
+answer, but the command does not print turret ranges: do not state one.
+`losses` has no `--player`: it always shows your user's own losses, so do not run it for another player.
+
 ## Interpretation rules
 
 - `pct > 0.5` = better than the typical peer, `< 0.5` = worse. Quote `n`
