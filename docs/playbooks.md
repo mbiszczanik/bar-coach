@@ -40,12 +40,13 @@ levers:                     # optional, after variants
     do: Construction Turret 7 by 7:15, all on assist of the T2 plant   # required
 ```
 
-Four more top-level keys feed the in-game checklist widget (`python -m barcoach widget`,
+Five more top-level keys feed the in-game checklist widget (`python -m barcoach widget`,
 `docs/widget.md`). All are optional; `milestones` stays required, and `analyze` and
 `render` ignore them:
 
 ```yaml
 map: Supreme Isthmus v2.1   # exact in-game map name; required when spots is present
+alternative_to: tech        # optional: this is another build order for tech.md of the same map
 spots:                      # start positions of this spot, from "/luaui barcoach where"
   - x: 1000
     z: 2000
@@ -63,6 +64,10 @@ build:                      # faction blocks (arm, cor, leg) ...
 - `map` is the in-game map name, version included. The folder must be its slug
   (`Supreme Isthmus v2.1` is `supreme-isthmus-v2-1`); `widget` refuses a playbook with
   `spots` whose `map` is missing or does not match.
+- `alternative_to` is the file name, without `.md`, of the position's main playbook on the
+  same map. Both need a `build`, and the main one must not be an alternative itself. The
+  widget then switches between them with a click. An alternative needs no `spots`: the main
+  playbook's start positions select the main one.
 - `spots` takes finite, non-negative `x` and `z`; record both sides of a mirrored map.
 - `reminders` take a non-empty `text` and an `at` as `m:ss`. With the optional `faction`
   (`arm`, `cor` or `leg`) the widget shows the reminder only to a player of that faction.

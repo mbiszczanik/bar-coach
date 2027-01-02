@@ -6,8 +6,8 @@ from your data folder). It shows your own reminders at set game times, for examp
 reads your team's resources and the game clock and gives no orders.
 
 The widget is shared; the reminders are yours. They live in your playbooks
-(`playbooks/<map-slug>/<spot-slug>.md`, keys `map`, `spots`, `reminders` and `build`; see
-`docs/playbooks.md`), and `python -m barcoach widget` generates the config file from them.
+(`playbooks/<map-slug>/<spot-slug>.md`, keys `map`, `alternative_to`, `spots`, `reminders` and
+`build`; see `docs/playbooks.md`), and `python -m barcoach widget` generates the config file from them.
 You edit the playbook, never the config.
 
 ## Generate the config
@@ -106,7 +106,14 @@ front = {
 - A unit name too long for its row is shortened with `..`; the count and the time stay.
 - `showBuild` sets how many steps show at once (default 4). `buildPanel = { x, y }` moves
   the panel's top-left corner, as fractions of the screen (default `{ 0.78, 0.9 }`).
-- Switching the list (`/luaui barcoach tech`) keeps what you have built. Enabled in the
+- A position with several build orders gets a button. Give the extra playbook
+  `alternative_to: tech` (in a hand-written config: `alternativeTo = "tech"` in the extra
+  list). The panel's header then turns blue and starts with `<>`; a left click on it shows
+  the next build order of that position and, after the last, the first again. Lists without
+  steps for your faction are skipped. Only the header takes clicks; the rest of the panel
+  lets them through to the game. The button goes away with the panel, 10 seconds after the last step.
+- Switching the list (by the button or `/luaui barcoach tech`) keeps what you have built, and
+  a reminder you have already seen does not show again. Enabled in the
   middle of a game, the widget starts from the units you have alive at that moment, and
   steps already reached show the time you enabled it. Without a living commander then, it
   cannot tell your faction and shows no panel.

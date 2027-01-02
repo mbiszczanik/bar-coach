@@ -52,6 +52,38 @@ def test_reminder_faction_is_written_only_when_set(tmp_path: Path) -> None:
     assert '{ at = "6:00", text = "Two", faction = "cor" },' in text
 
 
+def test_alternative_to_names_the_exported_list(tmp_path: Path) -> None:
+    alt = "alternative_to: tech\n"
+    write(tmp_path, "map-one", "tech", playbook(BUILD))
+    write(tmp_path, "map-one", "tech_fast", playbook(alt + BUILD))
+    text = build_config(collect(tmp_path / "playbooks"))
+    assert text.count("alternativeTo") == 1
+    assert '["tech_fast"] = {\n\t\t\talternativeTo = "tech",' in text
+    write(tmp_path, "map-two", "tech", playbook(BUILD))
+    assert 'alternativeTo = "map-one-tech",' in build_config(collect(tmp_path / "playbooks"))
+
+
+@pytest.mark.parametrize("base, alt", [
+    (None, "alternative_to: tech\n" + BUILD),                         # no such playbook
+    (REMINDER, "alternative_to: tech\n" + BUILD),                     # the other one has no build
+    (BUILD, "alternative_to: tech\n" + REMINDER),                     # this one has no build
+    (BUILD, "alternative_to: tech_fast\n" + BUILD),                   # itself
+    ("alternative_to: tech_fast\n" + BUILD, "alternative_to: tech\n" + BUILD),
+])
+def test_unusable_alternative_is_refused(tmp_path: Path, base: str | None, alt: str) -> None:
+    if base:
+        write(tmp_path, "map-one", "tech", playbook(base))
+    write(tmp_path, "map-one", "tech_fast", playbook(alt))
+    with pytest.raises(WidgetError, match="alternative_to"):
+        collect(tmp_path / "playbooks")
+
+
+def test_empty_alternative_to_is_malformed(tmp_path: Path) -> None:
+    write(tmp_path, "map-one", "tech", playbook("alternative_to:\n" + BUILD))
+    with pytest.raises(PlaybookError, match="alternative_to needs"):
+        collect(tmp_path / "playbooks")
+
+
 def test_spots_only_playbook_gets_an_empty_list(tmp_path: Path) -> None:
     write(tmp_path, "map-one", "geo", playbook(SPOTS))
     text = build_config(collect(tmp_path / "playbooks"))

@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Checklist reminders take an optional `faction` (`arm`, `cor` or `leg`): the widget shows such a reminder only to a player of that faction (`docs/playbooks.md`, `docs/widget.md`).
+- The checklist widget switches between alternative build orders of one position with a click on the build order panel's header. A playbook names the one it is an alternative to with `alternative_to` (`docs/playbooks.md`, `docs/widget.md`).
 - A `reference` skill: study a set of strong players in the separate data root `data/reference`, with the same commands as for your own matches, and draft playbooks from the top quartile's builds. It writes nothing into your own data.
 - `losses` command: what destroyed your structures and constructors in one match, when, and from what distance against that unit's weapon range (`docs/cli.md`).
 
@@ -18,6 +19,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Switching the checklist to another list no longer shows a reminder a second time when both lists hold it.
 - `buildorder` no longer counts worn cosmetics (hats, necklaces), seasonal decorations and critters as build steps. A hat of another faction could enter the `--lua` fragment, and a playbook made from it was rejected by `render` and `widget`.
 - `metal_lost`, `units_lost`, `metal_lost_share` and `trade_ratio` no longer count units the player removed on purpose (reclaimed, self-destructed, cancelled in the factory), unfinished builds that decayed, or units the game removed after a player left; a unit an enemy reclaimed still counts.
 - `metal_spent` and the ratios built on it no longer count worn cosmetics, some of which carry a metal cost of 1000. Cosmetics, decorations and critters are no longer losses or kills either.

@@ -26,6 +26,8 @@ return {
 			-- `unit` since game start. "python -m barcoach buildorder <spot> --lua" drafts one.
 			-- Two openings for one position: write build = { veh = { arm = ... }, bots = { arm = ... } }
 			-- and your first factory (Vehicle Plant or Bot Lab) picks one; before it, veh shows.
+			-- Another plan for the same position: add a list with alternativeTo = "front" and its
+			-- own build; a click on the panel's header switches between the two.
 			build = {
 				arm = {
 					{ unit = "armmex", count = 2, by = "0:40" },

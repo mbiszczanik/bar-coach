@@ -28,6 +28,7 @@ local function reset(opts)
 			if state.start then return state.start[1], 0, state.start[2] end
 		end,
 		GetViewGeometry = function() return 1920, 1080 end,
+		IsGUIHidden = function() return state.guiHidden or false end,
 	}
 	VFS = {
 		Include = function()
@@ -464,6 +465,53 @@ check("a held reminder does not show after its time", draw() == "")
 widget:TextCommand("barcoach typo")
 check("an unknown faction value is reported", echoed("list typo, reminder 1:00: faction must be arm, cor or leg"))
 os.remove(factionCfg)
+
+-- A click on the panel header cycles through the alternatives of one position that the player's faction can use.
+local altCfg = os.tmpname()
+f = io.open(altCfg, "w")
+local function armBuild(unit)
+	return 'build = { arm = { { unit = "armmex", count = 1, by = "0:30" }, { unit = "' .. unit .. '", count = 1, by = "2:00" } } }'
+end
+f:write('return { position = "tech", lists = {\n'
+	.. ' tech = { { at = "1:00", text = "shared" }, ' .. armBuild("armlab") .. ' },\n'
+	.. ' tech_fast = { alternativeTo = "tech", { at = "1:00", text = "shared" }, { at = "1:00", text = "fastonly" }, '
+	.. armBuild("armvp") .. ' },\n'
+	.. ' tech_wind = { alternativeTo = "tech", ' .. armBuild("armwin") .. ' },\n'
+	.. ' tech_cor = { alternativeTo = "tech", build = { cor = { { unit = "cormex", count = 1, by = "0:30" } } } },\n'
+	.. ' tech_sea = { ' .. armBuild("armrad") .. ' } } }\n')
+f:close()
+local hx, hy = 1920 * 0.78 + 50, 1080 * 0.9 - 5 -- inside the header
+reset({ config = altCfg })
+check("no click before the panel is drawn", widget:MousePress(hx, hy, 1) == false)
+built(9)
+built(1)
+check("the header shows that it can be clicked", shows("<> TECH   ") and shows("Bot Lab"))
+check("a click beside the header goes to the game", widget:MousePress(hx - 100, hy, 1) == false)
+check("a click below the header goes to the game", widget:MousePress(hx, hy - 60, 1) == false)
+check("another mouse button goes to the game", widget:MousePress(hx, hy, 3) == false)
+state.guiHidden = true
+check("a hidden interface takes no click", widget:MousePress(hx, hy, 1) == false)
+state.guiHidden = false
+check("ignored clicks change nothing", shows("<> TECH   "))
+at(60)
+check("a click on the header is handled", widget:MousePress(hx, hy, 1) == true)
+check("the click shows the alternative", shows("<> TECH_FAST   ") and shows("Vehicle Plant"))
+check("the click keeps what is built", shows("-30 s"))
+at(61)
+local _, repeats = draw():gsub("shared", "")
+check("a shared reminder does not show twice", repeats == 1)
+check("a reminder only the alternative has shows", shows("fastonly"))
+widget:MousePress(hx, hy, 1)
+check("the next click skips another faction's list", shows("<> TECH_WIND   "))
+widget:MousePress(hx, hy, 1)
+check("the last alternative returns to the first list", shows("<> TECH   "))
+widget:TextCommand("barcoach tech_sea")
+check("a list without alternatives has no button", shows("TECH_SEA - opening") and widget:MousePress(hx, hy, 1) == false)
+reset({ config = altCfg, spectator = true })
+built(9)
+draw()
+check("a spectator's click goes to the game", widget:MousePress(hx, hy, 1) == false)
+os.remove(altCfg)
 
 if failures > 0 then
 	os.exit(1)
