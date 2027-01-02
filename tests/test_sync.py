@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import httpx
 import pytest
 
-from barcoach.gex import GexClient
+from barcoach.gex import GexClient, GexError
 from barcoach.raw import RawStore
 from barcoach.store import SchemaError, Store
 from barcoach.sync import SyncReport, sync
@@ -311,7 +311,7 @@ def test_breaker_resets_after_success(cfg, fake_time, user_matches, game_events)
             gid = path.rsplit("/", 1)[1]
             status = status_by_id[gid]
             if status == 200:
-                return httpx.Response(200, json=game_events)
+                return httpx.Response(200, json={**game_events, "gameID": gid})
             return httpx.Response(status)
         return httpx.Response(404)
 
@@ -389,6 +389,113 @@ def test_missing_processing_key_fails_loudly(cfg, fake_time):
     with Store(cfg.db_path) as store, make_client(cfg, fake, fake_time) as client:
         with pytest.raises(SchemaError, match="processing"):
             sync(cfg, client, raw, store)
+
+
+def _one_match_client(cfg, fake_time, status, payload, game_events):
+    calls = []
+
+    def handler(request):
+        calls.append(request.url)
+        if request.url.path.startswith("/api/game-event/"):
+            return httpx.Response(200, json=game_events)
+        return httpx.Response(status, json=payload)
+
+    return make_client(cfg, type("F", (), {"handler": staticmethod(handler)}), fake_time), calls
+
+
+def test_sync_one_match_fetches_only_that_match(cfg, fake_time, user_matches, game_events):
+    m = next(x for x in user_matches if x["id"] == PROCESSED_8V8)
+    client, calls = _one_match_client(cfg, fake_time, 200, m, game_events)
+    with client, Store(cfg.db_path) as store:
+        report = sync(cfg, client, RawStore(cfg.raw_dir), store, game_id=PROCESSED_8V8)
+        assert store.match(PROCESSED_8V8)["events_available"] == 1
+        assert len(store.players(PROCESSED_8V8)) == len(m["players"])
+    assert [u.path for u in calls] == [f"/api/match/{PROCESSED_8V8}", f"/api/game-event/{PROCESSED_8V8}"]
+    assert {"includeTeams", "includeAllyTeams", "includePlayers"} <= set(calls[0].params)
+    assert report.events_fetched == 1
+
+
+def test_sync_one_match_refuses_an_unknown_or_wrong_match(cfg, fake_time, user_matches, game_events):
+    other = next(x for x in user_matches if x["id"] != PROCESSED_8V8)
+    for status, payload, error in ((204, None, GexError), (200, other, SchemaError)):
+        client, _ = _one_match_client(cfg, fake_time, status, payload, game_events)
+        with client, Store(cfg.db_path) as store, pytest.raises(error):
+            sync(cfg, client, RawStore(cfg.raw_dir), store, game_id=PROCESSED_8V8)
+
+
+def _drop_one_player_and_their_team(m):
+    gone = m["players"].pop()["teamID"]
+    m["teams"] = [t for t in m["teams"] if t["teamID"] != gone]
+
+
+def _repeat_a_team_id(m):
+    for rows in (m["players"], m["teams"]):
+        rows[-1]["teamID"] = rows[0]["teamID"]
+
+
+@pytest.mark.parametrize("broken", [
+    _repeat_a_team_id,
+    lambda m: m.update(players=[]),
+    lambda m: m.update(teams=[]),
+    lambda m: m.update(allyTeams=[]),
+    lambda m: m["players"].pop(),
+    _drop_one_player_and_their_team,
+    lambda m: m.pop("playerCount"),
+    lambda m: m.update(processing=True),
+    lambda m: m.pop("map"),
+    lambda m: m["players"][0].pop("userID"),
+])
+def test_sync_one_match_rejects_an_incomplete_answer_and_keeps_what_is_stored(
+    broken, cfg, fake_time, user_matches, game_events
+):
+    m = next(x for x in user_matches if x["id"] == PROCESSED_8V8)
+    pending = {**m, "processing": {**m["processing"], "actionsParsed": None}}
+    bad = copy.deepcopy(m)
+    broken(bad)
+    raw = RawStore(cfg.raw_dir)
+    with Store(cfg.db_path) as store:
+        client, _ = _one_match_client(cfg, fake_time, 200, pending, game_events)
+        with client:
+            sync(cfg, client, raw, store, game_id=PROCESSED_8V8)
+        before = [tuple(p) for p in store.players(PROCESSED_8V8)]
+        client, _ = _one_match_client(cfg, fake_time, 200, bad, game_events)
+        with client, pytest.raises(SchemaError):
+            sync(cfg, client, raw, store, game_id=PROCESSED_8V8)
+        assert [tuple(p) for p in store.players(PROCESSED_8V8)] == before
+    assert raw.read(PROCESSED_8V8, "match") == pending
+
+
+def test_events_of_another_match_are_not_stored(cfg, fake_time, user_matches, game_events):
+    m = next(x for x in user_matches if x["id"] == PROCESSED_8V8)
+    raw = RawStore(cfg.raw_dir)
+    with Store(cfg.db_path) as store:
+        for events, failed, fetched in (({**game_events, "gameID": "0" * 32}, 1, 0), (game_events, 0, 1)):
+            client, _ = _one_match_client(cfg, fake_time, 200, m, events)
+            with client:
+                report = sync(cfg, client, raw, store, game_id=PROCESSED_8V8)
+            assert (report.events_failed, report.events_fetched) == (failed, fetched)
+            assert raw.has_events(PROCESSED_8V8) == bool(fetched)
+
+
+def test_sync_one_match_resumes_with_a_budget_of_one(cfg, fake_time, user_matches, game_events):
+    m = next(x for x in user_matches if x["id"] == PROCESSED_8V8)
+    raw = RawStore(cfg.raw_dir)
+    with Store(cfg.db_path) as store:
+        for fetched in (0, 1):
+            fake = type("F", (), {"handler": staticmethod(lambda r: httpx.Response(
+                200, json=game_events if "game-event" in r.url.path else m))})
+            with make_client(cfg, fake, fake_time, budget=1) as client:
+                assert sync(cfg, client, raw, store, game_id=PROCESSED_8V8).events_fetched == fetched
+
+
+def test_sync_one_match_already_on_disk_makes_no_request(cfg, fake_time, user_matches, game_events):
+    m = next(x for x in user_matches if x["id"] == PROCESSED_8V8)
+    client, calls = _one_match_client(cfg, fake_time, 200, m, game_events)
+    with client, Store(cfg.db_path) as store:
+        sync(cfg, client, RawStore(cfg.raw_dir), store, game_id=PROCESSED_8V8)
+        calls.clear()
+        report = sync(cfg, client, RawStore(cfg.raw_dir), store, game_id=PROCESSED_8V8)
+    assert calls == [] and report.events_cached == 1
 
 
 def test_summary_mentions_budget_when_exhausted():

@@ -22,10 +22,14 @@ matches.
 
 ## sync
 
-`sync [--budget N]`: fetch your match list and the events of every new, processed 8v8
+`sync [--budget N] [--match ID]`: fetch your match list and the events of every new, processed 8v8
 match into `data/raw` and the database. `--budget` caps the requests of this run,
 1 to 300 (default 60). Running out of budget is a normal outcome: re-run later to
 continue. Exit 3 when some event fetches failed.
+
+- `--match ID`: fetch only this match (two requests, none when it is already on disk), also one you watched and did not
+  play. `ID` is the full id from the address of the match page on Gex. Its players join
+  the cohorts other matches are compared with; your `matches` and `trends` stay your own.
 
 ## compute
 
@@ -48,9 +52,12 @@ afterwards.
 
 ## analyze
 
-`analyze [MATCH] [--cohort spot|role|all] [--json] [--rows]`: benchmark one match.
+`analyze [MATCH] [--player NAME] [--cohort spot|role|all] [--json] [--rows]`: benchmark one match.
 
 - `MATCH`: a game id, a unique id prefix, or `latest` (default).
+- `--player NAME`: coach this player instead of you (exact name, case ignored). `MATCH`
+  is then looked up among the stored matches someone played under that name, and "you" in
+  the output means that player.
 - `--cohort`: which cohort leads. `spot` is everyone on your position and map across
   the stored history (default when your position is known), `role` the players with
   your role in this match, `all` everyone else in the match. The other cohorts are
@@ -122,15 +129,38 @@ exit 7 when a playbook is malformed or not UTF-8.
 
 ## widget
 
-`widget [--map M] [--out FILE]`: generate the in-game checklist widget config from the
+`widget [--map M] [--out FILE]`, or `widget --install FILE --to LIVE [--accept-changes]`: generate the in-game checklist widget config from the
 playbooks' `map`, `spots`, `reminders` and `build` keys (default `build/barcoach_checklist.lua`;
 format: `docs/playbooks.md`, use: `docs/widget.md`). `--map` takes the in-game map name or
 the folder slug and exports that map only. `--out` replaces the whole file through a
-temporary file and a rename. It needs no user id and no database, makes no request, and
-never writes into the BAR data folder.
+temporary file and a rename. It needs no user id and no database and makes no request.
+
+`widget --install FILE --to LIVE` is the only command that writes into the BAR data folder. It
+puts a generated config in place of the live one, whose name must be `barcoach_checklist.lua`:
+
+- It prints every difference between the two and saves the live config as the next unused
+  `.bakN` beside it. Then it renames the live config to another `.bakN` and a complete `.new`
+  copy to the live name. It never overwrites or deletes a file.
+- When a list, spot, reminder or build step of the live config is missing or different in FILE,
+  it changes nothing and lists them; `--accept-changes` installs anyway.
+- It reads both files as plain Lua data (tables, strings, numbers, `true` and `false`) without
+  running them, and changes nothing when one holds anything else or is too large or too deeply
+  nested for Lua to load. It also refuses a FILE with a field the widget cannot use, such as a
+  reminder without a time, whatever the options.
+- It changes nothing when a `.new` file exists, or when LIVE is missing while a `.bakN` exists:
+  an earlier run failed or was interrupted. When a step fails, it tries to rename the old config
+  back and leaves the files it made, `.new` included. A file another program saved at LIVE
+  meanwhile stays there. The message says which config is at LIVE and
+  names the files: look at `.new`, then delete it before the next run.
+- An empty lock file in the system's temporary folder keeps two installations apart. It stays
+  there; it blocks only while an installation runs.
+- Ctrl+C has no effect during the swap itself, which takes milliseconds.
+
+Exit 2 when the options do not fit together, exit 7 when the config was not installed, or when
+another program saved the live config during the installation.
 
 Exit 6 when no playbook has `reminders`, `build` or `spots`, exit 7 when a playbook is
-malformed, or has `spots` without a matching `map`; no file is written then.
+malformed or has `spots` without a matching `map`; no file is written then.
 
 ## buildorder
 

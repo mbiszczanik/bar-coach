@@ -6,7 +6,8 @@ Exit codes: 0 ok; 1 resolve-user found nothing; 2 configuration error;
 import-raw had failures; 6 match not found / not analysable / nothing to explore /
 nothing to trend / nothing to render (nothing computed, no playbooks) / nothing to export (widget) / too little
 build-order data; 7 player model not written (malformed markers or write error) or
-a playbook is malformed or not UTF-8, or cannot be exported (render, widget); 130 interrupted.
+a playbook is malformed or not UTF-8, or cannot be exported (render, widget), or a config was not installed
+(widget --install); 130 interrupted.
 """
 
 from __future__ import annotations
@@ -14,8 +15,10 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import sqlite3
 import sys
 import time
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -67,6 +70,13 @@ def _budget(s: str) -> int:
     if not 1 <= n <= MAX_BUDGET:
         raise argparse.ArgumentTypeError(f"must be between 1 and {MAX_BUDGET}")
     return n
+
+
+def _game_id(s: str) -> str:
+    """A full Gex match id; it becomes a URL path and a folder name."""
+    if not re.fullmatch(r"[0-9a-f]{32}", s):
+        raise argparse.ArgumentTypeError("must be a full match id: 32 characters 0-9 a-f")
+    return s
 
 
 def _limit(s: str) -> int:
@@ -169,7 +179,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         print(str(e), file=sys.stderr)
         return 2
     with client_cm as client, Store(cfg.db_path) as store:
-        report = sync(cfg, client, raw, store)
+        report = sync(cfg, client, raw, store, game_id=args.match)
     print(report.summary())
     if report.matches_seen == 0:
         print("warning: no matches found -- is BARCOACH_USER_ID correct?", file=sys.stderr)
@@ -218,8 +228,8 @@ def _stdout_utf8() -> None:
 _ALL_MATCHES = 100000  # personal scale: enough to fetch every match, then prefix-scan in Python
 
 
-def _resolve_game_id(store: Store, user_id: int, ref: str) -> list[str]:
-    """Resolve `ref` to game ids among this user's matches.
+def _resolve_game_id(mine: list[sqlite3.Row], ref: str) -> list[str]:
+    """Resolve `ref` to game ids among `mine`, the coached player's matches, newest first.
 
     'latest' -> a single-element list with the newest match that has
     computed metrics, or [] if none does. Otherwise -> every id that equals
@@ -230,7 +240,6 @@ def _resolve_game_id(store: Store, user_id: int, ref: str) -> list[str]:
     """
     if not ref:
         return []
-    mine = store.my_matches(user_id, limit=_ALL_MATCHES)
     if ref == "latest":
         for r in mine:
             if r["metrics_version"] is not None:
@@ -242,15 +251,18 @@ def _resolve_game_id(store: Store, user_id: int, ref: str) -> list[str]:
     return hits
 
 
-def _one_game_id(store: Store, user_id: int, ref: str) -> str | None:
-    """The single match `ref` names, or None after printing why there is none."""
-    hits = _resolve_game_id(store, user_id, ref)
+def _one_game_id(mine: list[sqlite3.Row], ref: str, player: str | None = None) -> str | None:
+    """The single match `ref` names among `mine`, or None after printing why there is none."""
+    hits = _resolve_game_id(mine, ref)
     if not hits:
-        print(f"no match for {ref!r} among your matches -- run `matches` to list them", file=sys.stderr)
+        hint = ("among your matches -- run `matches` to list them" if player is None
+                else f"among the stored matches of {player!r} -- fetch it with `sync --match <id>`")
+        print(f"no match for {ref!r} {hint}", file=sys.stderr)
         return None
     if len(hits) > 1:
         shown = ", ".join(h[:8] for h in hits[:5])
-        print(f"ambiguous prefix {ref!r} matches {len(hits)} of your matches: {shown}", file=sys.stderr)
+        whose = "your matches" if player is None else f"the matches of {player!r}"
+        print(f"ambiguous prefix {ref!r} matches {len(hits)} of {whose}: {shown}", file=sys.stderr)
         return None
     return hits[0]
 
@@ -353,9 +365,13 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         print(str(e), file=sys.stderr)
         return 2
     with Store(cfg.db_path) as store:
-        gid = _one_game_id(store, cfg.user_id, args.match)
+        mine = (store.my_matches(cfg.user_id, limit=_ALL_MATCHES) if args.player is None
+                else store.matches_by_name(args.player))
+        gid = _one_game_id(mine, args.match, args.player)
         if gid is None:
             return 6
+        if args.player is not None:
+            cfg = replace(cfg, user_id=next(r["user_id"] for r in mine if r["game_id"] == gid))
         m = store.match(gid)
         me = next((p for p in store.players(gid) if p["user_id"] == cfg.user_id), None)
         info = {
@@ -411,7 +427,7 @@ def cmd_losses(args: argparse.Namespace) -> int:
         print(str(e), file=sys.stderr)
         return 2
     with Store(cfg.db_path) as store:
-        gid = _one_game_id(store, cfg.user_id, args.match)
+        gid = _one_game_id(store.my_matches(cfg.user_id, limit=_ALL_MATCHES), args.match)
         if gid is None:
             return 6
         team = next(p["team_id"] for p in store.players(gid) if p["user_id"] == cfg.user_id)
@@ -508,8 +524,20 @@ def cmd_render(args: argparse.Namespace) -> int:
 
 def cmd_widget(args: argparse.Namespace) -> int:
     """The checklist widget config, generated from the playbooks (no user id, no database)."""
-    from barcoach.widget import WidgetError, build_config, collect, write_atomic
+    from barcoach.widget import InstallError, WidgetError, build_config, collect, install_config, write_atomic
 
+    if (args.install is None) != (args.to is None) or (args.accept_changes and not args.install) or (
+            args.install and (args.map or args.out)):
+        print("--install FILE and --to LIVE go together, with no --map or --out; --accept-changes needs them",
+              file=sys.stderr)
+        return 2
+    if args.install:
+        try:
+            install_config(Path(args.install), Path(args.to), args.accept_changes)
+        except InstallError as e:
+            print(str(e), file=sys.stderr)
+            return 7
+        return 0
     root = Path(args.root) if args.root else Path(__file__).resolve().parent.parent
     out = Path(args.out) if args.out else root / "build" / "barcoach_checklist.lua"
     try:
@@ -621,6 +649,8 @@ def build_parser() -> argparse.ArgumentParser:
     sy = sub.add_parser("sync", help="fetch your matches and events from Gex")
     sy.add_argument("--root", help="repo root (defaults to this checkout)")
     sy.add_argument("--budget", type=_budget, default=None, help="max requests this run")
+    sy.add_argument("--match", type=_game_id, metavar="ID",
+                    help="fetch only this match, also one you did not play (the id from its Gex page address)")
     sy.set_defaults(func=cmd_sync)
 
     co = sub.add_parser("compute", help="compute metrics and roles for synced matches")
@@ -646,6 +676,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="which cohort to lead with: spot (same position and map across your history; default when known), "
         "role (same role in this match), all (everyone else in this match). The others are still computed.",
     )
+    an.add_argument("--player", metavar="NAME", help="coach this player instead of you (exact name, case-insensitive)")
     an.add_argument("--json", action="store_true", help="machine-readable output for the analyze skill")
     an.add_argument("--rows", action="store_true", help="include per-metric rows in --json (large)")
     an.set_defaults(func=cmd_analyze)
@@ -681,6 +712,10 @@ def build_parser() -> argparse.ArgumentParser:
     wd.add_argument("--root", help="repo root (defaults to this checkout)")
     wd.add_argument("--map", help="export this map only: the in-game map name or the playbook folder slug")
     wd.add_argument("--out", help="output file, replaced whole (default: build/barcoach_checklist.lua under the repo root)")
+    wd.add_argument("--install", metavar="FILE", help="install this generated config at --to, after a backup and a comparison")
+    wd.add_argument("--to", metavar="LIVE", help="the live config in your BAR data folder, used only with --install")
+    wd.add_argument("--accept-changes", action="store_true",
+                    help="with --install: go on although a list, spot, reminder or build step of the live config is lost")
     wd.set_defaults(func=cmd_widget)
 
     bd = sub.add_parser("buildorder", help="your opening build order against the top quartile on one position (reads data/raw)")

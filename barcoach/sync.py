@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 
 from barcoach.config import Config
 from barcoach.gex import GexClient, GexError, RequestBudgetExceeded
@@ -82,10 +83,32 @@ def _has_team_stats(raw: RawStore, game_id: str) -> bool:
     return raw.has_team_stats(game_id)
 
 
-def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store) -> SyncReport:
+def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store, *, game_id: str | None = None) -> SyncReport:
+    """Sync the user's history, or only match `game_id` (anyone's) when given."""
     report = SyncReport()
 
-    history = client.user_matches(cfg.user_id)
+    if game_id is None:
+        history = client.user_matches(cfg.user_id)
+    elif raw.has(game_id, "match") and _is_processed(stored := raw.read(game_id, "match")):
+        history = [stored]   # its metadata is final: nothing to ask Gex for but the events
+    else:
+        m = client.match(game_id)
+        if m is None:
+            raise GexError(f"Gex does not know match {game_id}")
+        if not isinstance(m, dict) or m.get("id") != game_id:
+            raise SchemaError(f"match {game_id}: the answer is not that match")
+        # Processed metadata is never fetched again, so nothing incomplete may be stored.
+        players = m.get("players") or []
+        teams = sorted(t.get("teamID", -1) for t in m.get("teams") or [])
+        allies = {a.get("allyTeamID") for a in m.get("allyTeams") or []}
+        if (not players or len(players) != m.get("playerCount") or len(set(teams)) != len(teams)
+                or sorted(p.get("teamID", -1) for p in players) != teams
+                or any(p.get("allyTeamID") not in allies for p in players)):
+            raise SchemaError(f"match {game_id}: players, teams or allyTeams are missing or incomplete")
+        with Store(Path(":memory:")) as scratch:   # raises on a missing field before anything is written
+            scratch.upsert_match(m, events_available=False)
+            scratch.upsert_players(m)
+        history = [m]
     history.sort(key=lambda m: m.get("startTime") or "", reverse=True)
     report.matches_seen = len(history)
 
@@ -100,6 +123,8 @@ def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store) -> SyncRep
             raise SchemaError("match is missing or null keys: id")
         if "processing" not in m:
             raise SchemaError(f"match {gid} is missing key: processing")
+        if not isinstance(m["processing"], (dict, type(None))):
+            raise SchemaError(f"match {gid}: processing is not an object")
         existing = store.match(gid)
         if existing is None:
             new_ids.add(gid)
@@ -138,6 +163,8 @@ def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store) -> SyncRep
             events = client.game_events(gid)
             if events is not None and not isinstance(events, dict):
                 raise GexError(f"game-event: unexpected {type(events).__name__} payload")
+            if events is not None and events.get("gameID") != gid:
+                raise GexError("game-event: the answer is for another match")
         except RequestBudgetExceeded:
             report.budget_exhausted = True
             continue

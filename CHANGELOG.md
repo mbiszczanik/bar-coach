@@ -13,13 +13,17 @@ All notable changes to this project are documented here. The format follows
 - A `reference` skill: study a set of strong players in the separate data root `data/reference`, with the same commands as for your own matches, and draft playbooks from the top quartile's builds. It writes nothing into your own data.
 - `losses` command: what destroyed your structures and constructors in one match, when, and from what distance against that unit's weapon range (`docs/cli.md`).
 
+- `sync --match ID` fetches one match by its Gex id, also one you only watched, and `analyze --player NAME` coaches any player of a stored match (`docs/cli.md`).
+
 ### Changed
 
-- The `buildorder` skill may copy the generated checklist config into the player's BAR data folder when the player allows it, after a backup and a comparison that keeps the player's own entries.
+- The project rule against fetching matches you did not play is gone; the request budget and rate limits stay (`docs/gex-api.md`).
+- New `widget --install FILE --to LIVE` puts a generated checklist config in the BAR data folder: it keeps backups, prints every difference, overwrites nothing and stops when an entry of yours would be lost (`docs/cli.md`). The `buildorder` skill may run it when the player allows it.
 
 ### Fixed
 
 - Switching the checklist to another list no longer shows a reminder a second time when both lists hold it.
+- Checklist widget: one skipped build step no longer blocks the panel. Once it is 30 s late and a later step is done, the panel moves on, and steps already done no longer take the place of the next ones (`docs/widget.md`).
 - `buildorder` no longer counts worn cosmetics (hats, necklaces), seasonal decorations and critters as build steps. A hat of another faction could enter the `--lua` fragment, and a playbook made from it was rejected by `render` and `widget`.
 - `metal_lost`, `units_lost`, `metal_lost_share` and `trade_ratio` no longer count units the player removed on purpose (reclaimed, self-destructed, cancelled in the factory), unfinished builds that decayed, or units the game removed after a player left; a unit an enemy reclaimed still counts.
 - `metal_spent` and the ratios built on it no longer count worn cosmetics, some of which carry a metal cost of 1000. Cosmetics, decorations and critters are no longer losses or kills either.

@@ -57,14 +57,22 @@ local function parseTime(text)
 	end
 end
 
--- Marks reached steps done and moves to the first unfinished one.
+local MISSED_AFTER = 30 -- seconds late after which a step no longer holds the panel once a later step is done
+
+-- Marks reached steps done and moves to the first unfinished one that is not missed.
 local function advance()
 	local now = spGetGameSeconds()
-	local cur
+	local cur, lastDone = nil, 0
 	for i, step in ipairs(build.steps) do
 		step.doneAt = step.doneAt or (reached[step.defID] or {})[step.count]
-		if not cur and not step.doneAt then
+		if step.doneAt then
+			lastDone = i
+		end
+	end
+	for i, step in ipairs(build.steps) do
+		if not step.doneAt and (i > lastDone or now < step.by + MISSED_AFTER) then
 			cur = i
+			break
 		end
 	end
 	if cur and cur ~= build.current and now >= build.steps[cur].by then
@@ -318,6 +326,7 @@ function widget:GameFrame(frame)
 			end
 		end
 	end
+	advance() -- a step can become missed without a new unit
 	local step = build.current and build.steps[build.current]
 	if step and not step.beeped and now >= step.by then
 		step.beeped = true
@@ -414,14 +423,22 @@ local function drawBuildPanel(now, size)
 	if not cur and now > (build.allDoneAt or now) + HIDE_AFTER_DONE then
 		return
 	end
-	local first = math.max(1, (cur or #steps + 1) - 1)
-	local last = math.min(#steps, first + (config.showBuild or 4) - 1)
+	-- The step before the current one, the current one, then the unfinished ones after it.
+	local rows, maxRows = { math.max(1, (cur or #steps + 1) - 1) }, config.showBuild or 4
+	for i = rows[1] + 1, #steps do
+		if #rows >= maxRows then
+			break
+		end
+		if not steps[i].doneAt then
+			rows[#rows + 1] = i
+		end
+	end
 	-- Fractions of the screen; buildPanel = { x, y } in the config moves the panel's top-left corner.
 	local pos = type(config.buildPanel) == "table" and config.buildPanel or {}
 	local x, y = vsx * (tonumber(pos[1]) or 0.78), vsy * (tonumber(pos[2]) or 0.9)
 	local rowH, width = size * 1.5, size * 17
 	gl.Color(0, 0, 0, 0.55)
-	gl.Rect(x, y - rowH * (last - first + 2), x + width, y)
+	gl.Rect(x, y - rowH * (#rows + 1), x + width, y)
 	local title, other = string.upper(activeList) .. " - opening   " .. clock(now), nextList()
 	if other then
 		header = { x1 = x, y1 = y - rowH, x2 = x + width, y2 = y, list = other }
@@ -430,11 +447,11 @@ local function drawBuildPanel(now, size)
 		title = fitName("<> " .. string.upper(activeList), "   " .. clock(now), width - size * 0.8, size)
 	end
 	panelText(title, x + size * 0.4, y - rowH * 0.5, size, WHITE)
-	for i = first, last do
+	for row, i in ipairs(rows) do
 		local step = steps[i]
 		local def = UnitDefs[step.defID] or {}
 		local have = math.min(counts[step.defID] or 0, step.count)
-		local rowY = y - rowH * (i - first + 1.5)
+		local rowY = y - rowH * (row + 0.5)
 		local color, diff = GREY, ""
 		if step.doneAt then
 			color = step.doneAt <= step.by and GREEN or RED
@@ -448,6 +465,8 @@ local function drawBuildPanel(now, size)
 			if now > step.by then
 				color, diff = RED, string.format("%+d s", math.floor(now - step.by + 0.5))
 			end
+		elseif not cur or i < cur then
+			color, diff = RED, "missed"
 		end
 		gl.Color(1, 1, 1, 1)
 		gl.Texture("#" .. step.defID)

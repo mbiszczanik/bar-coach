@@ -23,7 +23,7 @@ one list per playbook that has `reminders` or `build` (named after the spot, or
 file. `--map` takes the in-game map name or the folder slug and exports that map only.
 `position`, used on a map without `spots`, is the first list. The command exits 6 when no
 playbook has any of the keys and 7 when a playbook is malformed; it writes no file then.
-It never touches your BAR data folder: you copy the file there yourself (step 3 below).
+Only `widget --install` writes into your BAR data folder (see [Update](#update-the-config)).
 
 ## Install
 
@@ -36,6 +36,19 @@ It never touches your BAR data folder: you copy the file there yourself (step 3 
    lists with your own, at most three reminders per list.
 4. Start a skirmish against AI, press F11 and enable "bar-coach checklist". The console
    prints which list it loaded, or that the config file is missing.
+
+## Update the config
+
+```
+python -m barcoach widget --install build/barcoach_checklist.lua --to "<data folder>/LuaUI/Config/barcoach_checklist.lua"
+```
+
+It prints what changes, keeps your old config as `barcoach_checklist.lua.bakN` and puts the new
+one in place. If the new file would drop or change one of your lists, spots, reminders or build
+steps, it stops and names them; add `--accept-changes` when that is what you want. Other settings,
+such as `showSeconds` or `buildPanel`, change without that question, so read the printed list.
+It is the only command that writes into the BAR data folder, and only at the path you pass.
+Details: [cli.md](cli.md#widget).
 
 ## Use
 
@@ -78,6 +91,11 @@ front = {
 - `unit` is the unit's internal name, `count` how many you have started since the game
   began, `by` the target time. A step is done when the count is reached, even if a later
   step finished first; the first unfinished step is the current one.
+- A step you skip does not hold the panel: once it is 30 s late and a later step is done,
+  the panel moves on to the next unfinished step and marks the skipped one `missed` while
+  it is still in view. Starting it afterwards still counts.
+- The panel shows the step before the current one, the current one and the next unfinished
+  ones; later steps you have already done are left out.
 - Counting starts with construction, so a building you cancel or lose still counts, and
   a unit an ally gives you counts too.
 - When the current step's time passes unfinished, one short beep plays, once per step. A

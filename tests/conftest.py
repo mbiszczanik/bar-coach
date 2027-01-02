@@ -36,7 +36,8 @@ _sanitize_proxy_env()
 
 @pytest.fixture
 def user_matches() -> list[dict]:
-    return json.loads((FIXTURES / "user_matches.json").read_text())
+    matches = json.loads((FIXTURES / "user_matches.json").read_text())
+    return [{**m, "playerCount": len(m["players"])} for m in matches]   # Gex sends it; the generator does not
 
 
 @pytest.fixture
