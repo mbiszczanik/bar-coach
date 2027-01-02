@@ -348,6 +348,49 @@ check("spectator sees no panel", out == "" and #textures == 0)
 reset({ config = buildCfg })
 check("no panel before the faction is known", draw() == "" and #textures == 0)
 
+-- A skipped step: step 2 (1:20) is never finished, step 3 is done.
+reset({ config = buildCfg })
+built(9)
+built(1, 2)
+built(2)
+built(3)
+at(100)
+out = draw()
+check("a skipped step stays current for 30 s", out:find("1/2", 1, true) ~= nil)
+check("a later step already done takes no row", out:find("Bot Lab", 1, true) == nil and out:find("2/4", 1, true) == nil
+	and out:find("Metal Extractor  4", 1, true) ~= nil)
+at(110)
+out = draw()
+check("the panel moves past a skipped step without a new unit", out:find("2/4", 1, true) ~= nil)
+at(181)
+check("the step after a skipped one still beeps", #sounds == 2)
+-- Without a later step done the player is only behind, not past it.
+reset({ config = buildCfg })
+built(9)
+built(1)
+at(200)
+check("a late step stays current while nothing later is done", draw():find("1/2", 1, true) ~= nil)
+reset({ config = buildCfg })
+built(9)
+built(1, 2)
+built(3)
+at(120)
+widget:UnitCreated(0, 1, 0)
+widget:UnitCreated(0, 1, 0)
+at(121)
+check("skipped steps do not keep a finished build open", draw() ~= "")
+at(135)
+check("the panel hides after the last step although one was skipped", draw() == "")
+-- The step right before the current one is the skipped one: shown as missed, done once started.
+reset({ config = buildCfg })
+built(9)
+built(3)
+at(70)
+out = draw()
+check("a missed step right before the current one is marked", out:find("missed", 1, true) ~= nil)
+built(1, 2)
+check("a missed step started late counts as done", draw():find("missed", 1, true) == nil)
+
 -- Long names: each name row must end before the time column (0.6 em per byte stands in for the font).
 reset({ config = buildCfg })
 built(9)
@@ -382,7 +425,7 @@ local variantCfg = os.tmpname()
 f = io.open(variantCfg, "w")
 local function steps(factory)
 	return '{ arm = { { unit = "armmex", count = 2, by = "0:35" }, { unit = "armwin", count = 1, by = "1:20" },'
-		.. ' { unit = "' .. factory .. '", count = 1, by = "2:00" } } }'
+		.. ' { unit = "' .. factory .. '", count = 2, by = "2:00" } } }' -- 2: a started factory keeps its row
 end
 f:write('return { position = "front", lists = {\n'
 	.. ' front = { build = { veh = ' .. steps("armvp") .. ', bots = ' .. steps("armlab") .. ' } },\n'
