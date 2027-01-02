@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import sqlite3
 import sys
 import time
 from dataclasses import replace
@@ -218,8 +219,8 @@ def _stdout_utf8() -> None:
 _ALL_MATCHES = 100000  # personal scale: enough to fetch every match, then prefix-scan in Python
 
 
-def _resolve_game_id(store: Store, user_id: int, ref: str) -> list[str]:
-    """Resolve `ref` to game ids among this user's matches.
+def _resolve_game_id(mine: list[sqlite3.Row], ref: str) -> list[str]:
+    """Resolve `ref` to game ids among `mine`, the coached player's matches, newest first.
 
     'latest' -> a single-element list with the newest match that has
     computed metrics, or [] if none does. Otherwise -> every id that equals
@@ -230,7 +231,6 @@ def _resolve_game_id(store: Store, user_id: int, ref: str) -> list[str]:
     """
     if not ref:
         return []
-    mine = store.my_matches(user_id, limit=_ALL_MATCHES)
     if ref == "latest":
         for r in mine:
             if r["metrics_version"] is not None:
@@ -340,14 +340,9 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         print(str(e), file=sys.stderr)
         return 2
     with Store(cfg.db_path) as store:
-        if args.player is not None:
-            ids = store.user_ids_by_name(args.player)
-            if len(ids) != 1:
-                what = "no stored match has a player named" if not ids else f"{len(ids)} different players were named"
-                print(f"{what} {args.player!r}", file=sys.stderr)
-                return 6
-            cfg = replace(cfg, user_id=ids[0])
-        hits = _resolve_game_id(store, cfg.user_id, args.match)
+        mine = (store.my_matches(cfg.user_id, limit=_ALL_MATCHES) if args.player is None
+                else store.matches_by_name(args.player))
+        hits = _resolve_game_id(mine, args.match)
         if not hits:
             hint = ("among your matches -- run `matches` to list them" if args.player is None
                     else f"among the stored matches of {args.player!r} -- fetch it with `sync --match <id>`")
@@ -356,11 +351,13 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         if len(hits) > 1:
             shown = ", ".join(h[:8] for h in hits[:5])
             print(
-                f"ambiguous prefix {args.match!r} matches {len(hits)} of your matches: {shown}",
+                f"ambiguous prefix {args.match!r} matches {len(hits)} of {'your matches' if args.player is None else 'the matches of ' + repr(args.player)}: {shown}",
                 file=sys.stderr,
             )
             return 6
         gid = hits[0]
+        if args.player is not None:
+            cfg = replace(cfg, user_id=next(r["user_id"] for r in mine if r["game_id"] == gid))
         m = store.match(gid)
         me = next((p for p in store.players(gid) if p["user_id"] == cfg.user_id), None)
         info = {

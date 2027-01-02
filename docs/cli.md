@@ -56,8 +56,8 @@ afterwards.
 
 - `MATCH`: a game id, a unique id prefix, or `latest` (default).
 - `--player NAME`: coach this player instead of you (exact name, case ignored). `MATCH`
-  is then looked up among the stored matches of that player, and "you" in the output
-  means that player. Exit 6 when no stored player or several had that name.
+  is then looked up among the stored matches someone played under that name, and "you" in
+  the output means that player.
 - `--cohort`: which cohort leads. `spot` is everyone on your position and map across
   the stored history (default when your position is known), `role` the players with
   your role in this match, `all` everyone else in the match. The other cohorts are

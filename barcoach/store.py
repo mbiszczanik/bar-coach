@@ -421,10 +421,19 @@ class Store:
             (user_id, limit),
         ).fetchall()
 
-    def user_ids_by_name(self, name: str) -> list[int]:
-        """Every user id that played a stored match as `name` (ASCII case ignored)."""
-        rows = self._db.execute("SELECT DISTINCT user_id FROM player WHERE name = ? COLLATE NOCASE", (name,))
-        return [r["user_id"] for r in rows]
+    def matches_by_name(self, name: str) -> list[sqlite3.Row]:
+        """game_id, user_id, metrics_version of every match someone played as `name` (ASCII case ignored), newest first."""
+        return self._db.execute(
+            """
+            SELECT p.game_id, p.user_id, mm.version AS metrics_version
+            FROM player p
+            JOIN match m ON m.game_id = p.game_id
+            LEFT JOIN match_metrics mm ON mm.game_id = p.game_id
+            WHERE p.name = ? COLLATE NOCASE
+            ORDER BY m.start_time DESC
+            """,
+            (name,),
+        ).fetchall()
 
     def my_team(self, game_id: str, user_id: int) -> int | None:
         """This user's team_id in the given match, or None if they didn't play in it."""

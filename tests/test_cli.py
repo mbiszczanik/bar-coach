@@ -1117,6 +1117,24 @@ def test_analyze_player_coaches_someone_else_in_a_watched_match(capsys, monkeypa
     assert "'nobody'" in capsys.readouterr().err
 
 
+def test_analyze_player_goes_by_the_name_used_in_that_match(capsys, monkeypatch, tmp_path, fixture_raw):
+    import copy
+    from barcoach.store import Store
+    from tests.conftest import FULL_MATCH
+
+    monkeypatch.setenv("BARCOACH_USER_ID", "999999")
+    _seed_full_match_db(tmp_path, fixture_raw)
+    older = copy.deepcopy(fixture_raw.read(FULL_MATCH, "match"))
+    older["id"] = "0" * 32
+    older["startTime"] = "2020-01-01T00:00:00Z"
+    next(p for p in older["players"] if p["name"] == "Player101")["name"] = "OldName"
+    with Store(tmp_path / "data" / "barcoach.db") as store:
+        store.upsert_match(older, events_available=False)
+        store.upsert_players(older)
+    assert cli.main(["analyze", FULL_MATCH, "--root", str(tmp_path), "--player", "OldName"]) == 6
+    assert "'OldName'" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("bad", ["latest", "../x", PROCESSED_8V8[:8], PROCESSED_8V8 + "/"])
 def test_sync_match_takes_only_a_full_id(bad, tmp_path):
     with pytest.raises(SystemExit) as e:

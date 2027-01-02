@@ -423,6 +423,22 @@ def test_sync_one_match_refuses_an_unknown_or_wrong_match(cfg, fake_time, user_m
             sync(cfg, client, RawStore(cfg.raw_dir), store, game_id=PROCESSED_8V8)
 
 
+@pytest.mark.parametrize("key", ["players", "teams", "allyTeams"])
+def test_sync_one_match_keeps_the_stored_match_when_the_answer_is_incomplete(key, cfg, fake_time, user_matches, game_events):
+    m = next(x for x in user_matches if x["id"] == PROCESSED_8V8)
+    raw = RawStore(cfg.raw_dir)
+    with Store(cfg.db_path) as store:
+        client, _ = _one_match_client(cfg, fake_time, 200, m, game_events)
+        with client:
+            sync(cfg, client, raw, store, game_id=PROCESSED_8V8)
+        before = [tuple(p) for p in store.players(PROCESSED_8V8)]
+        client, _ = _one_match_client(cfg, fake_time, 200, {**m, key: []}, game_events)
+        with client, pytest.raises(SchemaError):
+            sync(cfg, client, raw, store, game_id=PROCESSED_8V8)
+        assert [tuple(p) for p in store.players(PROCESSED_8V8)] == before
+    assert raw.read(PROCESSED_8V8, "match") == m
+
+
 def test_summary_mentions_budget_when_exhausted():
     r = SyncReport(matches_seen=3, budget_exhausted=True)
     assert "budget exhausted" in r.summary()

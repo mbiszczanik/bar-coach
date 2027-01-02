@@ -21,7 +21,9 @@ report does not contain. Below, "the user" is the player being coached.
    `--player <name>`. That player is then "the user" in the steps and rules below:
    name them instead of saying "you", and skip steps 7 and 8 (the user cannot
    answer for them); close with what the user can learn from that game. If the match
-   is not stored, tell the user to run the `sync` skill with its Gex match id.
+   is not stored, tell the user to run the `sync` skill with its Gex match id. On
+   "ambiguous prefix", show the prefixes it printed and ask for a longer one;
+   `matches` lists only the user's own games.
 
    Exit 6: read stderr and act on it -- "no match" or "ambiguous prefix": run
    `python -m barcoach matches --limit 15`, show the list, ask

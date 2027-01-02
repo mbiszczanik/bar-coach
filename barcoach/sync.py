@@ -94,6 +94,12 @@ def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store, *, game_id
             raise GexError(f"Gex does not know match {game_id}")
         if not isinstance(m, dict) or m.get("id") != game_id:
             raise SchemaError(f"match {game_id}: the answer is not that match")
+        # Without these a good stored match would lose its positions or its result.
+        teams = {t.get("teamID") for t in m.get("teams") or []}
+        allies = {a.get("allyTeamID") for a in m.get("allyTeams") or []}
+        players = m.get("players") or []
+        if not players or any(p.get("teamID") not in teams or p.get("allyTeamID") not in allies for p in players):
+            raise SchemaError(f"match {game_id}: players, teams or allyTeams are missing or incomplete")
         history = [m]
     history.sort(key=lambda m: m.get("startTime") or "", reverse=True)
     report.matches_seen = len(history)
