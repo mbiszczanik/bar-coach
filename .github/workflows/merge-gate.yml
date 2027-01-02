@@ -19,7 +19,8 @@ concurrency:
 
 jobs:
   merge-gate:
-    runs-on: ubuntu-slim
+    # Not ubuntu-slim: it stops every job after 15 minutes and the wait below takes up to 20.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
