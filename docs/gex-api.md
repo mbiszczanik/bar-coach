@@ -24,10 +24,10 @@ The policy asks for:
 The policy sets no attribution or description requirements for tools built on the
 API. The Gex source is under the MIT license and bar-coach contains none of it.
 
-## Your own matches only
+## Whose matches
 
-Fetch only your own matches. Do not use the tool, or change it, to scrape other
-players' histories or anything beyond your own matches.
+You may fetch any match, also one you only watched (`sync --match`). The request budget
+and the other politeness limits below apply to every match alike.
 
 ## Endpoints
 
@@ -37,6 +37,7 @@ All requests are `GET` (`barcoach/gex.py`):
 |---|---|---|
 | `/api/user/search/{name}` | `resolve-user` | find a user id by name |
 | `/api/match/user/{user_id}` | `sync` | the player's match list with metadata and processing status, one request per run |
+| `/api/match/{game_id}` | `sync --match` | metadata and processing status of one match, with the include flags `includeTeams`, `includeAllyTeams` and `includePlayers` |
 | `/api/game-event/{game_id}` | `sync` | the event payload of one match, with the include flags `includeTeamStats`, `includeUnitsCreated`, `includeUnitDefs`, `includeUnitsKilled`, `includeFactoryUnitCreate`, `includeTeamDiedEvents`, `includeCommanderPositionUpdates` and `includeExtraStats` |
 
 `sync` requests events only for matches that are in scope (8v8, game mode 3), already
@@ -64,7 +65,7 @@ failed event fetches a run gives up early.
 ## What you must not do
 
 - Raise the request rate or the default budget, or remove the backoff.
-- Fetch matches you did not play, or re-fetch what `data/raw` already holds.
+- Re-fetch what `data/raw` already holds.
 - Publish or share `data/raw`, the database or the rendered page: they contain other
   players' names and user ids.
 

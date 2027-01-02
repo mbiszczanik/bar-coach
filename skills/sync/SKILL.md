@@ -33,6 +33,11 @@ address). If it is missing, ask the user for their own; never invent one.
    when the user asks for a bigger or smaller run. `compute` needs no
    arguments; it only touches matches whose metrics are missing or stale.
 
+   For one match the user watched or names by id, run `sync --match <id>` instead
+   (the full id from the address of its Gex page), then the other three commands.
+   Pending above 0 in its summary means Gex has not simulated that match yet: say so
+   and stop, there is nothing to analyze.
+
 2. Read the printed summary and relay it in two or three sentences:
    how many matches are in the database and how many of the in-scope ones
    have events in total, how many gained events this run, how many are
@@ -42,7 +47,7 @@ address). If it is missing, ask the user for their own; never invent one.
    Show them verbatim. If the run aborted after consecutive failures, say
    so and suggest trying again later -- the server may be struggling.
 
-3a. Always run `compute` after `sync`, even when `sync` exited 3 -- it is
+3a. Except for the pending single match of step 1, always run `compute` after `sync`, even when `sync` exited 3 -- it is
     idempotent and only touches missing or stale matches. `compute` exit
     code 5 means one or more matches failed to compute; the errors are
     printed. Show them verbatim. Metrics for the other matches are in place.

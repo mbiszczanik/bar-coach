@@ -95,6 +95,11 @@ class GexClient:
     def user_matches(self, user_id: int) -> list[dict]:
         return self._get(f"/api/match/user/{user_id}") or []
 
+    def match(self, game_id: str) -> dict | None:
+        """One match in the shape of a `user_matches` entry, or None if Gex does not know it (204)."""
+        params = {flag: "true" for flag in ("includeTeams", "includeAllyTeams", "includePlayers")}
+        return self._get(f"/api/match/{game_id}", params=params)
+
     def game_events(self, game_id: str) -> dict | None:
         """Full event payload, or None if Gex does not know the match (204)."""
         params = {flag: "true" for flag in EVENT_INCLUDES}

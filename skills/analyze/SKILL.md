@@ -17,7 +17,15 @@ report does not contain. Below, "the user" is the player being coached.
    python -m barcoach analyze <match> --json
    ```
 
-   Exit 6: read stderr and act on it -- "no match" or "ambiguous prefix": run
+   When the user asks about another player, or a match they only watched, add
+   `--player <name>`. That player is then "the user" in the steps and rules below:
+   name them instead of saying "you", and skip steps 7 and 8 (the user cannot
+   answer for them); close with what the user can learn from that game. If the match
+   is not stored, tell the user to run the `sync` skill with its Gex match id. On
+   "ambiguous prefix", show the prefixes it printed and ask for a longer one.
+   Do not run `matches` for these two: it lists only the user's own games.
+
+   Exit 6: read stderr and act on it -- "no match" or "ambiguous prefix" without `--player`: run
    `python -m barcoach matches --limit 15`, show the list, ask
    which one; "no metrics": tell the user to run the `sync` skill first; a message
    naming a playbook file (a `.md` path under `playbooks/`, with the file and
@@ -148,6 +156,7 @@ When the user asks what destroyed their buildings or constructors, or when, run
 rows: times, the unit types and the distance against the weapon range. `?` means the event names
 no attacker; do not guess one. A distance above every turret's range means the turrets could not
 answer, but the command does not print turret ranges: do not state one.
+`losses` has no `--player`: it always shows your user's own losses, so do not run it for another player.
 
 ## Interpretation rules
 
@@ -198,6 +207,6 @@ answer, but the command does not print turret ranges: do not state one.
 - Run `sync`, `compute` or `import-raw` from here; tell the user to run
   the `sync` skill if the match is missing or has no metrics.
 - Present more than three findings unprompted, or advise before asking.
-- Pass anything but the match ref, `--json`, `--cohort` and `--rows` to
+- Pass anything but the match ref, `--player`, `--json`, `--cohort` and `--rows` to
   `analyze` (use `--cohort` only if the user asks to lead with a different
   cohort; the default computes all of them).

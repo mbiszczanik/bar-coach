@@ -132,7 +132,7 @@ the ignored list: copy `.personal-patterns` into its root, so that the hook and
 
 The tool talks only to https://gex.honu.pw, under a fixed request budget, a minimum
 interval between requests and a User-Agent that carries your contact info, as the Gex
-author's policy asks. Fetch only your own matches. Details:
+author's policy asks. Details:
 [docs/gex-api.md](docs/gex-api.md).
 
 ## Status
