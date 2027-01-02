@@ -43,7 +43,7 @@ local reached = {} -- reached[defID][n]: game time the n-th unit of that def was
 -- The first factory names the opening; a list may hold one build variant per opening.
 local OPENINGS = { armlab = "bots", corlab = "bots", leglab = "bots", armvp = "veh", corvp = "veh", legvp = "veh" }
 local opening = nil
-local header -- the drawn header's rectangle and the list a click on it selects; nil when there is none
+local header -- the drawn button's rectangle and the list a click on it selects, if any
 local FACTIONS = { arm = true, cor = true, leg = true }
 
 local function openingOf(defID)
@@ -174,23 +174,25 @@ local function selectList(name)
 	selectBuild()
 end
 
--- The next list, by name, of the active one's alternatives that has steps for the player's faction.
-local function nextList()
+-- The build orders of this position with steps for the player's faction: the active one's place among them (0 when
+-- it has none), how many there are, and the list a click selects (nil without another one).
+local function alternatives()
 	local base = config.lists[activeList].alternativeTo or activeList
-	local first, after
+	local names, place = {}, 0
 	for name, list in pairs(config.lists) do
-		if name ~= activeList and type(name) == "string" and type(list) == "table"
-			and (name == base or list.alternativeTo == base)
+		if type(name) == "string" and type(list) == "table" and (name == base or list.alternativeTo == base)
 			and type(list.build) == "table" and buildEntries(list) then
-			if not first or name < first then
-				first = name
-			end
-			if name > activeList and (not after or name < after) then
-				after = name
-			end
+			names[#names + 1] = name
 		end
 	end
-	return after or first
+	table.sort(names)
+	for i, name in ipairs(names) do
+		if name == activeList then
+			place = i
+		end
+	end
+	local other = names[place % math.max(#names, 1) + 1]
+	return place, #names, other ~= activeList and other or nil
 end
 
 local function show(kind, text, seconds)
@@ -416,21 +418,21 @@ end
 local function drawBuildPanel(now, size)
 	header = nil
 	local steps = build.steps
-	if spectator or #steps == 0 then
+	if spectator or not activeList or not faction then
 		return
 	end
 	local cur = build.current
-	if not cur and now > (build.allDoneAt or now) + HIDE_AFTER_DONE then
-		return
-	end
-	-- The step before the current one, the current one, then the unfinished ones after it.
-	local rows, maxRows = { math.max(1, (cur or #steps + 1) - 1) }, config.showBuild or 4
-	for i = rows[1] + 1, #steps do
-		if #rows >= maxRows then
-			break
-		end
-		if not steps[i].doneAt then
-			rows[#rows + 1] = i
+	local rows, maxRows = {}, config.showBuild or 4
+	if #steps > 0 and (cur or now <= (build.allDoneAt or now) + HIDE_AFTER_DONE) then
+		-- The step before the current one, the current one, then the unfinished ones after it.
+		rows[1] = math.max(1, (cur or #steps + 1) - 1)
+		for i = rows[1] + 1, #steps do
+			if #rows >= maxRows then
+				break
+			end
+			if not steps[i].doneAt then
+				rows[#rows + 1] = i
+			end
 		end
 	end
 	-- Fractions of the screen; buildPanel = { x, y } in the config moves the panel's top-left corner.
@@ -439,14 +441,18 @@ local function drawBuildPanel(now, size)
 	local rowH, width = size * 1.5, size * 17
 	gl.Color(0, 0, 0, 0.55)
 	gl.Rect(x, y - rowH * (#rows + 1), x + width, y)
-	local title, other = string.upper(activeList) .. " - opening   " .. clock(now), nextList()
+	-- The button stays when the steps are gone or there is nothing to switch to (then grey).
+	local place, total, other = alternatives()
+	header = { x1 = x, y1 = y - rowH, x2 = x + width, y2 = y, list = other }
 	if other then
-		header = { x1 = x, y1 = y - rowH, x2 = x + width, y2 = y, list = other }
 		gl.Color(0.3, 0.6, 1, 0.35)
-		gl.Rect(x, y - rowH, x + width, y)
-		title = fitName("<> " .. string.upper(activeList), "   " .. clock(now), width - size * 0.8, size)
+	else
+		gl.Color(1, 1, 1, 0.12)
 	end
-	panelText(title, x + size * 0.4, y - rowH * 0.5, size, WHITE)
+	gl.Rect(x, y - rowH, x + width, y)
+	local title = fitName("<> " .. string.upper(activeList), "   " .. place .. "/" .. total .. "   " .. clock(now),
+		width - size * 0.8, size)
+	panelText(title, x + size * 0.4, y - rowH * 0.5, size, other and WHITE or GREY)
 	for row, i in ipairs(rows) do
 		local step = steps[i]
 		local def = UnitDefs[step.defID] or {}
@@ -481,14 +487,16 @@ local function drawBuildPanel(now, size)
 	gl.Color(1, 1, 1, 1)
 end
 
--- A left click on the header of a list with alternatives shows the next one; any other click goes to the game.
+-- A left click on the button shows the position's next build order; clicks beside it go to the game.
 function widget:MousePress(mx, my, button)
 	if button ~= 1 or not header or Spring.IsGUIHidden()
 		or mx < header.x1 or mx > header.x2 or my < header.y1 or my > header.y2 then
 		return false
 	end
-	selectList(header.list)
-	return true
+	if header.list then
+		selectList(header.list)
+	end
+	return true -- also with nothing to switch to, so the click gives no order on the map behind
 end
 
 function widget:DrawScreen()

@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Checklist reminders take an optional `faction` (`arm`, `cor` or `leg`): the widget shows such a reminder only to a player of that faction (`docs/playbooks.md`, `docs/widget.md`).
-- The checklist widget switches between alternative build orders of one position with a click on the build order panel's header. A playbook names the one it is an alternative to with `alternative_to` (`docs/playbooks.md`, `docs/widget.md`).
+- The checklist widget switches between alternative build orders of one position with a click on the build order panel's header, which now stays on screen for the whole game and shows how many there are. A playbook names the one it is an alternative to with `alternative_to` (`docs/playbooks.md`, `docs/widget.md`).
 - A `reference` skill: study a set of strong players in the separate data root `data/reference`, with the same commands as for your own matches, and draft playbooks from the top quartile's builds. It writes nothing into your own data.
 - `losses` command: what destroyed your structures and constructors in one match, when, and from what distance against that unit's weapon range (`docs/cli.md`).
 

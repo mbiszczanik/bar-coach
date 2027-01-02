@@ -87,7 +87,7 @@ front = {
 ```
 
 - `build` has one block per faction (`arm`, `cor`, `leg`). The widget takes your faction
-  from your commander; with no block for it, the panel stays hidden and the console says so.
+  from your commander; with no block for it, the panel shows only its header and the console says so.
 - `unit` is the unit's internal name, `count` how many you have started since the game
   began, `by` the target time. A step is done when the count is reached, even if a later
   step finished first; the first unfinished step is the current one.
@@ -118,18 +118,21 @@ front = {
   Until you start a factory the panel shows `veh`, or `bots` if the list has no `veh`.
   Switching keeps what you have built and when. The first factory you start decides for the
   whole game, even if you cancel it; a factory an ally gives you decides nothing. If the
-  selected opening has no block for your faction, the panel stays hidden and the console
+  selected opening has no block for your faction, the panel shows only its header and the console
   says so. Enabled in the middle of a game, the widget goes by the factories you have
   alive, and picks `veh` when you have both kinds.
 - A unit name too long for its row is shortened with `..`; the count and the time stay.
 - `showBuild` sets how many steps show at once (default 4). `buildPanel = { x, y }` moves
   the panel's top-left corner, as fractions of the screen (default `{ 0.78, 0.9 }`).
-- A position with several build orders gets a button. Give the extra playbook
-  `alternative_to: tech` (in a hand-written config: `alternativeTo = "tech"` in the extra
-  list). The panel's header then turns blue and starts with `<>`; a left click on it shows
-  the next build order of that position and, after the last, the first again. Lists without
-  steps for your faction are skipped. Only the header takes clicks; the rest of the panel
-  lets them through to the game. The button goes away with the panel, 10 seconds after the last step.
+- The panel's header is a button and stays on screen for the whole game, also after the last
+  step and when the list has no steps for your faction. It shows the list, which build order
+  of the position it is and how many there are: `<> TECH   1/2`. A left click shows the next
+  one and, after the last, the first again. It is blue when there is another build order and
+  grey when there is none; a click then does nothing. Only the header takes clicks; the rest
+  of the panel lets them through to the game.
+- To add a build order to a position, give the extra playbook `alternative_to: tech` (in a
+  hand-written config: `alternativeTo = "tech"` in the extra list). Lists without steps for
+  your faction are not counted.
 - Switching the list (by the button or `/luaui barcoach tech`) keeps what you have built, and
   a reminder you have already seen does not show again. Enabled in the
   middle of a game, the widget starts from the units you have alive at that moment, and
