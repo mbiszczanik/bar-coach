@@ -7,9 +7,11 @@ output file as a whole. Only `install_config` touches the BAR data folder, at th
 
 from __future__ import annotations
 
+import ctypes
 import difflib
 import os
 import re
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -161,8 +163,8 @@ class InstallError(RuntimeError):
 
 
 _LUA_TOKEN = re.compile(rb"""
-    (?P<skip>[ \t\r\n\f\v]+|--\[(?P<ceq>=*)\[.*?\](?P=ceq)\]|--(?!\[=*\[)[^\n]*)
-  | (?P<long>\[(?P<eq>=*)\[.*?\](?P=eq)\])
+    (?P<skip>[ \t\r\n\f\v]+|--\[(?P<ceq>=*)\[(?P<cbody>.*?)\](?P=ceq)\]|--(?!\[=*\[)[^\r\n]*)
+  | (?P<long>\[(?P<eq>=*)\[(?P<body>.*?)\](?P=eq)\])
   | (?P<str>"(?:[^"\\\r\n]|\\(?:[abfnrtv\\"'\n]|[0-9]{1,3}))*"|'(?:[^'\\\r\n]|\\(?:[abfnrtv\\"'\n]|[0-9]{1,3}))*')
   | (?P<num>-?(?:0[xX][0-9a-fA-F]+|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)(?![A-Za-z0-9_.]))
   | (?P<name>[A-Za-z_][A-Za-z0-9_]*)
@@ -193,10 +195,13 @@ def parse_lua_data(data: bytes) -> dict:
     """
     tokens: list[tuple[str, bytes, int]] = []
     at = 0
+    if b"\0" in data:
+        raise ValueError("not a text file")
     while at < len(data):
         m = _LUA_TOKEN.match(data, at)
         line = data.count(b"\n", 0, at) + 1
-        if m is None:
+        # Lua 5.1, which the game uses, refuses a [[ inside [[...]].
+        if m is None or (m["eq"] == b"" and b"[[" in m["body"]) or (m["ceq"] == b"" and b"[[" in m["cbody"]):
             raise ValueError(f"line {line}: not plain Lua data")
         kind = next(k for k in ("skip", "long", "str", "num", "name", "op") if m.group(k) is not None)
         if kind != "skip":
@@ -224,8 +229,7 @@ def parse_lua_data(data: bytes) -> dict:
         if kind == "str":
             out = _lua_string(text[1:-1])
         elif kind == "long":
-            body = text[text.index(b"[", 1) + 1:text.rindex(b"]", 0, -1)]
-            out = re.sub(rb"\A(?:\r\n|\n\r|\r|\n)", b"", body)
+            out = re.sub(rb"\r\n|\n\r|\r|\n", b"\n", _LUA_TOKEN.match(text)["body"]).removeprefix(b"\n")
         elif kind == "num":
             out = int(text, 16) if b"x" in text.lower() else float(text)
             if abs(out) >= 1e15:
@@ -283,7 +287,10 @@ def parse_lua_data(data: bytes) -> dict:
 
 
 def _show_key(key) -> str:
-    return key.decode("utf-8", "replace") if isinstance(key, bytes) else f"[{key}]"
+    """A bare name only where Lua allows one, so no key can pass for other fields."""
+    if isinstance(key, bytes) and re.fullmatch(rb"[A-Za-z_][A-Za-z0-9_]*", key):
+        return key.decode()
+    return f"[{_show(key)}]"
 
 
 def _show(v) -> str:
@@ -316,7 +323,8 @@ def config_changes(old, new, path: str = "") -> tuple[list[str], list[str]]:
     lost: list[str] = []
     (old_items, old_named), (new_items, new_named) = _parts(old), _parts(new)
     for key in dict.fromkeys(old_named + new_named):
-        where = f"{path}.{_show_key(key)}" if path else _show_key(key)
+        name = _show_key(key)
+        where = f"{path}.{name}" if path and name[0] != "[" else path + name
         if key not in new_named:
             every.append(f"- {where}: {_show(old[key])}")
             lost.append(every[-1])
@@ -342,12 +350,19 @@ def _move(src: Path, dst: Path) -> None:
     if os.name == "nt":
         os.rename(src, dst)
         return
-    os.link(src, dst, follow_symlinks=False)
+    # A hard link plus unlink would also refuse, but could delete a file an editor saves in between.
+    libc = ctypes.CDLL(None, use_errno=True)
+    a, b = os.fsencode(src), os.fsencode(dst)
     try:
-        os.unlink(src)
-    except OSError:
-        os.unlink(dst)
-        raise
+        if sys.platform == "darwin":
+            failed = libc.renamex_np(a, b, 4)                   # RENAME_EXCL
+        else:
+            failed = libc.renameat2(-100, a, -100, b, 1)        # AT_FDCWD, RENAME_NOREPLACE
+    except AttributeError:
+        raise OSError("this system has no rename that refuses to overwrite") from None
+    if failed:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), str(src), None, str(dst))
 
 
 def _create(path: Path, data: bytes) -> None:
@@ -418,12 +433,12 @@ def install_config(source: Path, live: Path, accept_changes: bool = False, say=p
     copy = moved = None
     staged = installed = False
     try:
-        if old is not None:
-            copy = _next_backup(live)
-            _create(copy, old)
+        # First, so that of two runs at once the second stops here, before it writes a backup.
         _create(new_path, data)
         staged = True
         if old is not None:
+            copy = _next_backup(live)
+            _create(copy, old)
             target = _next_backup(live)
             _move(live, target)
             moved = target

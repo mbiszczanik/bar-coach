@@ -93,6 +93,15 @@ def test_leftover_new_file_stops(files, capsys):
     assert ".new exists" in capsys.readouterr().err
 
 
+def test_second_run_that_stages_first_leaves_no_backup(files, monkeypatch):
+    source, live = files
+    # The other run creates its .new after this one has looked for it.
+    new = live.with_name(live.name + ".new")
+    with pytest.raises(InstallError):
+        install_config(source, live, say=lambda _: new.write_text("other run"))
+    assert folder(live) == {"": OLD, ".new": "other run"}
+
+
 def test_missing_live_with_a_backup_stops(files, capsys):
     source, live = files
     live.rename(live.with_name(live.name + ".bak2"))
@@ -105,7 +114,7 @@ def test_missing_live_with_a_backup_stops(files, capsys):
     (NO_TECH, "- lists.tech"),
     (NEW.replace("Extractor", "Other"), '- lists.front: { at = "9:00", text = "Extractor" }'),
     (NEW.replace("count = 3", "count = 4"), '- lists.front.build.arm: { by = "1:30", count = 3, unit = "armwin" }'),
-    (NEW.replace("x = 1,", "x = 5,"), '- spots.Map One: { list = "front", x = 1, z = 2 }'),
+    (NEW.replace("x = 1,", "x = 5,"), '- spots["Map One"]: { list = "front", x = 1, z = 2 }'),
 ])
 def test_lost_entries_need_accept_changes(files, capsys, new, lost):
     source, live = files
@@ -232,10 +241,12 @@ VALID = {
     r"""return { "a\"b\\c\065\n", 'x', [[long]], [==[a]]b]==] };""": {1: b'a"b\\cA\n', 2: b"x", 3: b"long", 4: b"a]]b"},
     "--[[ block\n]] return { a = -1.5, [2] = 0x10; b = 1e2, -- end\n}": {b"a": -1.5, 2: 16, b"b": 100},
     "--[==[ x ]] y ]==]\nreturn{}": {},
+    "-- cr\rreturn { [[\r\na\r\nb]] } -- crlf\r\n": {1: b"a\nb"},
 }
 INVALID = ["return { 1 2 }", "return { end = 1 }", "return { a = 1, a = 2 }", "return { \"a\nb\" }", "return { 1a }",
            "return { , }", "return { } x", "return { \"\\400\" }", "return { a = nil }", "\ufeffreturn { }",
            "return { 'a }", "return { [true] = 1 }", "--[[ open\nreturn { }", "return " + "{" * 300 + "}" * 300,
+           "return {} -- c\runexpected", "return { [[a [[ b]] }", "--[[ a [[ b ]] return {}", "return { \"\0\" }",
            "return { [{}] = 1 }", "return { \"\\q\" }", "return { 1e999 }", "return { \"a\\999\" }"]
 
 
@@ -268,4 +279,7 @@ def test_changes_tell_types_apart():
     assert both(b"return { { 1 }, { 1 } }", b"return { { 1 } }") == ["- : { 1 }"]
     assert both(b"return { [5] = 1 }", b"return { 1 }") == ["- [5]: 1", "+ : 1"]
     assert both(b"return { a = { { [2] = 1 } } }", b"return { a = { { 1 } } }") == ["- a: { [2] = 1 }", "+ a: { 1 }"]
+    # A key that spells out other fields is not those fields.
+    assert both(b"return { { at = '1:00', text = 'x' } }", b"return { { ['at = \"1:00\", text'] = 'x' } }") == [
+        '- : { at = "1:00", text = "x" }', r'+ : { ["at = \"1:00\", text"] = "x" }']
     assert both(b"return { a = {} }", b"return { a = 1 }") == ["~ a: {  } -> 1"]
