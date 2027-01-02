@@ -101,7 +101,8 @@ def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store, *, game_id
         players = m.get("players") or []
         teams = sorted(t.get("teamID", -1) for t in m.get("teams") or [])
         allies = {a.get("allyTeamID") for a in m.get("allyTeams") or []}
-        if (not players or sorted(p.get("teamID", -1) for p in players) != teams
+        if (not players or len(players) != m.get("playerCount")
+                or sorted(p.get("teamID", -1) for p in players) != teams
                 or any(p.get("allyTeamID") not in allies for p in players)):
             raise SchemaError(f"match {game_id}: players, teams or allyTeams are missing or incomplete")
         with Store(Path(":memory:")) as scratch:   # raises on a missing field before anything is written
@@ -122,6 +123,8 @@ def sync(cfg: Config, client: GexClient, raw: RawStore, store: Store, *, game_id
             raise SchemaError("match is missing or null keys: id")
         if "processing" not in m:
             raise SchemaError(f"match {gid} is missing key: processing")
+        if not isinstance(m["processing"], (dict, type(None))):
+            raise SchemaError(f"match {gid}: processing is not an object")
         existing = store.match(gid)
         if existing is None:
             new_ids.add(gid)

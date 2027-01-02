@@ -423,11 +423,19 @@ def test_sync_one_match_refuses_an_unknown_or_wrong_match(cfg, fake_time, user_m
             sync(cfg, client, RawStore(cfg.raw_dir), store, game_id=PROCESSED_8V8)
 
 
+def _drop_one_player_and_their_team(m):
+    gone = m["players"].pop()["teamID"]
+    m["teams"] = [t for t in m["teams"] if t["teamID"] != gone]
+
+
 @pytest.mark.parametrize("broken", [
     lambda m: m.update(players=[]),
     lambda m: m.update(teams=[]),
     lambda m: m.update(allyTeams=[]),
     lambda m: m["players"].pop(),
+    _drop_one_player_and_their_team,
+    lambda m: m.pop("playerCount"),
+    lambda m: m.update(processing=True),
     lambda m: m.pop("map"),
     lambda m: m["players"][0].pop("userID"),
 ])
