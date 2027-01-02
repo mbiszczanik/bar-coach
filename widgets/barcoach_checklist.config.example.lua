@@ -19,7 +19,8 @@ return {
 	lists = {
 		front = {
 			{ at = "5:00", text = "Keep 400 metal banked; at most 4 constructors" },
-			{ at = "9:00", text = "T2 constructor arrives: start a T2 extractor" },
+			-- Optional faction (arm, cor or leg): only a player of that faction sees the reminder.
+			{ at = "9:00", text = "T2 constructor arrives: start a T2 extractor", faction = "arm" },
 			{ at = "12:00", text = "Energy bar not full; metal income near 30/s" },
 			-- Optional build order per faction: a step is done once you have started `count` of
 			-- `unit` since game start. "python -m barcoach buildorder <spot> --lua" drafts one.

@@ -31,6 +31,7 @@ the `widget` command (stdlib parser, same shape rules; see docs/playbooks.md):
     reminders:
       - at: "6:30"                # m:ss
         text: 4 T2 extractors
+        faction: arm          # optional: arm, cor or leg; default: every faction
     build:                        # faction blocks, or veh/bots openings holding faction blocks
       arm:
         - unit: armnanotc         # starts with its faction key (arm, cor, leg)
@@ -67,7 +68,7 @@ VARIANT_KEYS = frozenset({"name", "when", "unless", "note"})
 DATA_TARGET_MIN_N = 5   # fewer top-cohort teams than this reached the milestone -> no data target
 TOP_KEYS = frozenset({"milestones", "variants", "levers", "map", "spots", "reminders", "build"})
 SPOT_KEYS = frozenset({"x", "z"})
-REMINDER_KEYS = frozenset({"at", "text"})
+REMINDER_KEYS = frozenset({"at", "text", "faction"})
 STEP_KEYS = frozenset({"unit", "count", "by"})
 FACTIONS = ("arm", "cor", "leg")
 OPENINGS = ("veh", "bots")
@@ -110,6 +111,7 @@ class Lever:
 class Reminder:
     at: str
     text: str
+    faction: str | None = None     # one of FACTIONS; None = every faction
 
 
 @dataclass(frozen=True)
@@ -472,7 +474,9 @@ def _parse_reminders(lines, err) -> tuple[Reminder, ...]:
                 raise err(f"reminder needs a non-empty '{k}'", lineno)
         if not CLOCK_RE.fullmatch(raw["at"]):
             raise err(f"at must be m:ss (seconds 00 to 59), got {raw['at']!r}", lineno)
-        out.append(Reminder(at=raw["at"], text=raw["text"]))
+        if "faction" in raw and raw["faction"] not in FACTIONS:
+            raise err(f"reminder faction must be one of {', '.join(FACTIONS)}, got {raw['faction']!r}", lineno)
+        out.append(Reminder(at=raw["at"], text=raw["text"], faction=raw.get("faction")))
     return tuple(out)
 
 

@@ -42,6 +42,7 @@ local reached = {} -- reached[defID][n]: game time the n-th unit of that def was
 -- The first factory names the opening; a list may hold one build variant per opening.
 local OPENINGS = { armlab = "bots", corlab = "bots", leglab = "bots", armvp = "veh", corvp = "veh", legvp = "veh" }
 local opening = nil
+local FACTIONS = { arm = true, cor = true, leg = true }
 
 local function openingOf(defID)
 	return UnitDefs[defID] and OPENINGS[UnitDefs[defID].name]
@@ -143,7 +144,11 @@ local function selectList(name)
 	for _, item in ipairs(list) do
 		local at = parseTime(item.at)
 		if at and item.text then
-			checks[#checks + 1] = { at = at, text = item.at .. "  " .. item.text }
+			checks[#checks + 1] = { at = at, text = item.at .. "  " .. item.text, faction = item.faction }
+			if item.faction ~= nil and not FACTIONS[item.faction] then
+				Spring.Echo("bar-coach checklist: list " .. name .. ", reminder " .. item.at
+					.. ": faction must be arm, cor or leg; it will not show")
+			end
 		end
 	end
 	Spring.Echo("bar-coach checklist: list " .. name .. ", " .. #checks .. " reminders")
@@ -275,8 +280,11 @@ function widget:GameFrame(frame)
 	local showSeconds = config.showSeconds or 12
 	for i, check in ipairs(checks) do
 		if not shown[i] and now >= check.at then
-			shown[i] = true
-			if now < check.at + showSeconds then
+			if now >= check.at + showSeconds then
+				shown[i] = true
+			elseif check.faction == nil or check.faction == faction then
+				-- Another faction's reminder waits here: the faction may become known while it is due.
+				shown[i] = true
 				show("reminder", check.text, showSeconds)
 			end
 		end
