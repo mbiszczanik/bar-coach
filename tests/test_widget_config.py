@@ -35,7 +35,7 @@ def test_fixture_generates_variants_and_spots() -> None:
     assert '{ x = 1200, z = 3400, list = "geo" },' in text
     assert 'veh = {' in text and 'bots = {' in text
     assert '{ unit = "cormex", count = 2, by = "0:45" },' in text
-    assert "showSeconds = 12," in text and "energyWarning = true," in text and "showBuild = 4," in text
+    assert "showSeconds = 12," in text and "energyWarning = true," in text and "showBuild = 8," in text
 
 
 def test_plain_build_format(tmp_path: Path) -> None:

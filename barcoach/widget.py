@@ -21,7 +21,7 @@ from pathlib import Path
 
 from barcoach.playbook import Build, BuildStep, Playbook, Reminder, load_text_playbook, slug
 
-DEFAULTS = (("showSeconds", "12"), ("energyWarning", "true"), ("showBuild", "4"))
+DEFAULTS = (("showSeconds", "12"), ("energyWarning", "true"), ("showBuild", "8"))
 
 
 class WidgetError(ValueError):

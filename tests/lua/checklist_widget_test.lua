@@ -567,6 +567,19 @@ draw()
 check("a spectator's click goes to the game", widget:MousePress(hx, hy, 1) == false)
 os.remove(altCfg)
 
+-- Six queued units must not push the next building out of the panel.
+local queueCfg = os.tmpname()
+f = io.open(queueCfg, "w")
+f:write('return { position = "front", lists = { front = { build = { arm = { { unit = "armmex", count = 1, by = "0:10" },\n')
+for n = 1, 6 do f:write('{ unit = "armcv", count = ' .. n .. ', by = "0:5' .. n .. '" },\n') end
+f:write('{ unit = "armlab", count = 1, by = "1:30" }, { unit = "armwin", count = 1, by = "2:00" } } } } } }\n')
+f:close()
+reset({ config = queueCfg })
+built(9)
+built(1)
+check("a queue of units does not hide the next building", shows("Bot Lab") and #textures == 8)
+os.remove(queueCfg)
+
 if failures > 0 then
 	os.exit(1)
 end

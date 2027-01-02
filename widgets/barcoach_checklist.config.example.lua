@@ -14,7 +14,7 @@ return {
 	},
 	showSeconds = 12, -- how long a reminder stays on screen
 	energyWarning = true, -- warn when energy storage is full
-	showBuild = 4, -- build order steps shown at once
+	showBuild = 8, -- build order steps shown at once
 	-- buildPanel = { 0.78, 0.9 }, -- top-left corner of the build order panel, as screen fractions
 	lists = {
 		front = {

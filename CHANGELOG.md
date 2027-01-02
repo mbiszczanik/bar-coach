@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The build order panel shows 8 steps at once instead of 4, so a queue of units no longer hides the next buildings. A config that sets `showBuild` keeps its own number.
 - The project rule against fetching matches you did not play is gone; the request budget and rate limits stay (`docs/gex-api.md`).
 - New `widget --install FILE --to LIVE` puts a generated checklist config in the BAR data folder: it keeps backups, prints every difference, overwrites nothing and stops when an entry of yours would be lost (`docs/cli.md`). The `buildorder` skill may run it when the player allows it.
 

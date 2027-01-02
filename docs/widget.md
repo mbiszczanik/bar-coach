@@ -122,7 +122,7 @@ front = {
   says so. Enabled in the middle of a game, the widget goes by the factories you have
   alive, and picks `veh` when you have both kinds.
 - A unit name too long for its row is shortened with `..`; the count and the time stay.
-- `showBuild` sets how many steps show at once (default 4). `buildPanel = { x, y }` moves
+- `showBuild` sets how many steps show at once (default 8, so that queued units do not hide the next buildings). `buildPanel = { x, y }` moves
   the panel's top-left corner, as fractions of the screen (default `{ 0.78, 0.9 }`).
 - The panel's header is a button and stays on screen for the whole game, also after the last
   step and when the list has no steps for your faction. It shows the list, which build order

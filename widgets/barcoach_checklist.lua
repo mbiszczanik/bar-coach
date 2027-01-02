@@ -422,7 +422,7 @@ local function drawBuildPanel(now, size)
 		return
 	end
 	local cur = build.current
-	local rows, maxRows = {}, config.showBuild or 4
+	local rows, maxRows = {}, config.showBuild or 8
 	if #steps > 0 and (cur or now <= (build.allDoneAt or now) + HIDE_AFTER_DONE) then
 		-- The step before the current one, the current one, then the unfinished ones after it.
 		rows[1] = math.max(1, (cur or #steps + 1) - 1)
