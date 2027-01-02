@@ -1,0 +1,271 @@
+"""`widget --install`: the only command that writes into the BAR data folder. Temporary folders only."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from barcoach import cli, widget
+from barcoach.widget import InstallError, config_changes, install_config, parse_lua_data
+
+EXAMPLE = Path(__file__).resolve().parents[1] / "widgets" / "barcoach_checklist.config.example.lua"
+
+OLD = """return {
+	position = "front",
+	spots = { ["Map One"] = { { x = 1, z = 2, list = "front" } } },
+	showSeconds = 20,
+	lists = {
+		front = {
+			{ at = "5:00", text = "Bank metal" },
+			{ at = "9:00", text = "Extractor" },
+			build = { arm = { { unit = "armmex", count = 2, by = "0:40" }, { unit = "armwin", count = 3, by = "1:30" } } },
+		},
+		tech = { { at = "4:00", text = "Converter" } },
+	},
+}
+"""
+# One reminder added in the middle and one setting changed: nothing of the old lists is lost.
+NEW = OLD.replace("showSeconds = 20", "showSeconds = 12").replace(
+    '			{ at = "9:00"', '			{ at = "7:00", text = "New" },\n			{ at = "9:00"')
+NO_TECH = NEW.replace('		tech = { { at = "4:00", text = "Converter" } },\n', "")
+
+
+@pytest.fixture
+def files(tmp_path):
+    live = tmp_path / "Config" / "barcoach_checklist.lua"
+    live.parent.mkdir()
+    live.write_bytes(OLD.encode())
+    source = tmp_path / "new.lua"
+    source.write_bytes(NEW.encode())
+    return source, live
+
+
+def folder(live: Path) -> dict[str, str]:
+    return {p.name.removeprefix("barcoach_checklist.lua"): p.read_bytes().decode() for p in live.parent.iterdir()}
+
+
+def run(source, live, *extra) -> int:
+    return cli.main(["widget", "--install", str(source), "--to", str(live), *extra])
+
+
+def test_normal_run_keeps_backups_and_prints_differences(files, capsys):
+    source, live = files
+    live.with_name(live.name + ".bak3").write_text("older")
+    assert run(source, live) == 0
+    assert folder(live) == {"": NEW, ".bak3": "older", ".bak4": OLD, ".bak5": OLD}
+    out = capsys.readouterr().out
+    assert "~ showSeconds: 20 -> 12" in out
+    assert '+ lists.front: { at = "7:00", text = "New" }' in out
+    assert out.count("\n") == 3      # two differences and the result
+
+
+def test_first_install_needs_no_backup(files):
+    source, live = files
+    live.unlink()
+    assert run(source, live) == 0
+    assert folder(live) == {"": NEW}
+
+
+@pytest.mark.parametrize("bad", ["return { lists = { }", "return { a = f() }", "local x = 1\nreturn { }", "", "return 1"])
+def test_invalid_source_changes_nothing(files, capsys, bad):
+    source, live = files
+    source.write_text(bad)
+    assert run(source, live, "--accept-changes") == 7
+    assert folder(live) == {"": OLD}
+    assert "nothing was changed" in capsys.readouterr().err
+
+
+def test_live_config_that_cannot_be_compared_changes_nothing(files):
+    source, live = files
+    live.write_text("return dofile('x')")
+    assert run(source, live, "--accept-changes") == 7
+    assert list(folder(live)) == [""]
+
+
+def test_leftover_new_file_stops(files, capsys):
+    source, live = files
+    live.with_name(live.name + ".new").write_text("half")
+    assert run(source, live) == 7
+    assert folder(live) == {"": OLD, ".new": "half"}
+    assert ".new exists" in capsys.readouterr().err
+
+
+def test_missing_live_with_a_backup_stops(files, capsys):
+    source, live = files
+    live.rename(live.with_name(live.name + ".bak2"))
+    assert run(source, live) == 7
+    assert folder(live) == {".bak2": OLD}
+    assert "barcoach_checklist.lua.bak2" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("new, lost", [
+    (NO_TECH, "- lists.tech"),
+    (NEW.replace("Extractor", "Other"), '- lists.front: { at = "9:00", text = "Extractor" }'),
+    (NEW.replace("count = 3", "count = 4"), '- lists.front.build.arm: { by = "1:30", count = 3, unit = "armwin" }'),
+    (NEW.replace("x = 1,", "x = 5,"), '- spots.Map One: { list = "front", x = 1, z = 2 }'),
+])
+def test_lost_entries_need_accept_changes(files, capsys, new, lost):
+    source, live = files
+    source.write_bytes(new.encode())
+    assert run(source, live) == 7
+    assert folder(live) == {"": OLD}
+    assert lost in capsys.readouterr().err
+    assert run(source, live, "--accept-changes") == 0
+    assert folder(live) == {"": new, ".bak1": OLD, ".bak2": OLD}
+
+
+def _fail_move(monkeypatch, before):
+    """Run `before(n, src, dst)` ahead of the n-th rename."""
+    real, calls = widget._move, []
+
+    def move(src, dst):
+        calls.append(dst)
+        before(len(calls), src, dst)
+        real(src, dst)
+
+    monkeypatch.setattr(widget, "_move", move)
+
+
+def test_target_that_appears_during_the_installation_is_kept(files, monkeypatch, capsys):
+    source, live = files
+    _fail_move(monkeypatch, lambda n, src, dst: live.write_text("editor") if n == 2 else None)
+    assert run(source, live) == 7
+    # The rollback may not overwrite the new file either, so it names the backup.
+    assert folder(live) == {"": "editor", ".bak1": OLD, ".bak2": OLD}
+    assert "barcoach_checklist.lua.bak2" in capsys.readouterr().err
+
+
+def test_failure_between_the_renames_rolls_back(files, monkeypatch, capsys):
+    source, live = files
+
+    def before(n, src, dst):
+        if n == 2:
+            raise OSError("disk trouble")
+
+    _fail_move(monkeypatch, before)
+    assert run(source, live) == 7
+    assert folder(live) == {"": OLD, ".bak1": OLD}
+    err = capsys.readouterr().err
+    assert "disk trouble" in err and "back in place" in err
+
+
+def test_failed_rollback_names_the_backup(files, monkeypatch, capsys):
+    source, live = files
+
+    def before(n, src, dst):
+        if n >= 2:
+            raise OSError("disk trouble")
+
+    _fail_move(monkeypatch, before)
+    assert run(source, live) == 7
+    assert folder(live) == {".bak1": OLD, ".bak2": OLD}
+    assert "rename it back" in capsys.readouterr().err
+
+
+def test_interrupt_between_the_renames_rolls_back(files, monkeypatch):
+    source, live = files
+
+    def before(n, src, dst):
+        if n == 2:
+            raise KeyboardInterrupt
+
+    _fail_move(monkeypatch, before)
+    assert run(source, live) == 130
+    assert folder(live) == {"": OLD, ".bak1": OLD}
+
+
+def test_late_save_of_the_old_config_is_not_lost(files, monkeypatch, capsys):
+    source, live = files
+    # An editor saves right before the live config is renamed away.
+    _fail_move(monkeypatch, lambda n, src, dst: live.write_text("edited") if n == 1 else None)
+    assert run(source, live) == 7
+    assert folder(live) == {"": "edited", ".bak1": OLD}
+    assert "another program" in capsys.readouterr().err
+
+
+def test_save_into_the_backup_after_the_swap_is_reported(files, monkeypatch, capsys):
+    source, live = files
+    _fail_move(monkeypatch, lambda n, src, dst: live.with_name(live.name + ".bak2").write_text("late") if n == 2 else None)
+    assert run(source, live) == 7
+    assert folder(live) == {"": NEW, ".bak1": OLD, ".bak2": "late"}
+    assert "installed, but another program" in capsys.readouterr().err
+
+
+def test_move_and_create_never_overwrite(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.write_text("a")
+    b.write_text("b")
+    with pytest.raises(FileExistsError):
+        widget._move(a, b)
+    with pytest.raises(FileExistsError):
+        widget._create(b, b"x")
+    assert (a.read_text(), b.read_text()) == ("a", "b")
+
+
+@pytest.mark.parametrize("argv", [
+    ["--install", "a"], ["--to", "b"], ["--accept-changes"],
+    ["--install", "a", "--to", "b", "--out", "c"], ["--install", "a", "--to", "b", "--map", "c"],
+])
+def test_options_that_do_not_fit_exit_2(argv):
+    assert cli.main(["widget", *argv]) == 2
+
+
+def test_missing_folder_is_not_created(files, tmp_path):
+    source, _ = files
+    with pytest.raises(InstallError):
+        install_config(source, tmp_path / "nowhere" / "x.lua")
+    assert not (tmp_path / "nowhere").exists()
+
+
+# --- the reader of Lua data ------------------------------------------------------------------
+
+def test_reads_the_example_config():
+    t = parse_lua_data(EXAMPLE.read_bytes())
+    assert t[b"position"] == b"front" and t[b"energyWarning"] is True
+    assert t[b"lists"][b"front"][1] == {b"at": b"5:00", b"text": b"Keep 400 metal banked; at most 4 constructors"}
+
+
+VALID = {
+    r"""return { "a\"b\\c\065\n", 'x', [[long]], [==[a]]b]==] };""": {1: b'a"b\\cA\n', 2: b"x", 3: b"long", 4: b"a]]b"},
+    "--[[ block\n]] return { a = -1.5, [2] = 0x10; b = 1e2, -- end\n}": {b"a": -1.5, 2: 16, b"b": 100},
+    "--[==[ x ]] y ]==]\nreturn{}": {},
+}
+INVALID = ["return { 1 2 }", "return { end = 1 }", "return { a = 1, a = 2 }", "return { \"a\nb\" }", "return { 1a }",
+           "return { , }", "return { } x", "return { \"\\400\" }", "return { a = nil }", "\ufeffreturn { }",
+           "return { 'a }", "return { [true] = 1 }", "--[[ open\nreturn { }", "return " + "{" * 300 + "}" * 300,
+           "return { [{}] = 1 }", "return { \"\\q\" }", "return { 1e999 }", "return { \"a\\999\" }"]
+
+
+@pytest.mark.parametrize("text", VALID)
+def test_lua_data_accepted(text):
+    assert parse_lua_data(text.encode()) == VALID[text]
+
+
+@pytest.mark.parametrize("text", INVALID)
+def test_lua_data_rejected(text):
+    with pytest.raises(ValueError):
+        parse_lua_data(text.encode())
+
+
+@pytest.mark.skipif(not shutil.which("luajit"), reason="luajit not installed")
+def test_everything_accepted_is_valid_lua(tmp_path):
+    for i, text in enumerate([*VALID, OLD, NEW, EXAMPLE.read_text(encoding="utf-8")]):
+        f = tmp_path / f"{i}.lua"
+        f.write_bytes(text.encode())
+        r = subprocess.run(["luajit", "-", str(f)], input="assert(loadfile(arg[1]))", capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+
+
+def test_changes_tell_types_apart():
+    def both(a, b):
+        return config_changes(parse_lua_data(a), parse_lua_data(b))[0]
+
+    assert both(b"return { a = 1 }", b"return { a = true }") == ["~ a: 1 -> true"]
+    assert both(b"return { a = '1' }", b"return { a = 1 }") == ['~ a: "1" -> 1']
+    assert both(b"return { { 1 }, { 1 } }", b"return { { 1 } }") == ["- : { 1 }"]
+    assert both(b"return { [5] = 1 }", b"return { 1 }") == ["- [5]: 1", "+ : 1"]
+    assert both(b"return { a = { { [2] = 1 } } }", b"return { a = { { 1 } } }") == ["- a: { [2] = 1 }", "+ a: { 1 }"]
+    assert both(b"return { a = {} }", b"return { a = 1 }") == ["~ a: {  } -> 1"]

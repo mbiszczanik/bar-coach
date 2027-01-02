@@ -105,15 +105,30 @@ exit 7 when a playbook is malformed or not UTF-8.
 
 ## widget
 
-`widget [--map M] [--out FILE]`: generate the in-game checklist widget config from the
+`widget [--map M] [--out FILE]`, or `widget --install FILE --to LIVE [--accept-changes]`: generate the in-game checklist widget config from the
 playbooks' `map`, `spots`, `reminders` and `build` keys (default `build/barcoach_checklist.lua`;
 format: `docs/playbooks.md`, use: `docs/widget.md`). `--map` takes the in-game map name or
 the folder slug and exports that map only. `--out` replaces the whole file through a
-temporary file and a rename. It needs no user id and no database, makes no request, and
-never writes into the BAR data folder.
+temporary file and a rename. It needs no user id and no database and makes no request.
+
+`widget --install FILE --to LIVE` is the only command that writes into the BAR data folder. It
+puts a generated config in place of the live one:
+
+- It prints every difference between the two and saves the live config as the next unused
+  `.bakN` beside it. Then it renames the live config to another `.bakN` and a complete `.new`
+  copy to the live name. It never overwrites or deletes an existing file.
+- When a list, spot, reminder or build step of the live config is missing or different in FILE,
+  it changes nothing and lists them; `--accept-changes` installs anyway.
+- It reads both files as plain Lua data (tables, strings, numbers, `true` and `false`) without
+  running them, and changes nothing when one holds anything else.
+- It changes nothing when a `.new` file exists, or when LIVE is missing while a `.bakN` exists:
+  an earlier run was interrupted. When a step fails, it renames the old config back.
+
+Exit 2 when the options do not fit together, exit 7 when the config was not installed, or when
+another program saved the live config during the installation.
 
 Exit 6 when no playbook has `reminders`, `build` or `spots`, exit 7 when a playbook is
-malformed, or has `spots` without a matching `map`; no file is written then.
+malformed or has `spots` without a matching `map`; no file is written then.
 
 ## buildorder
 

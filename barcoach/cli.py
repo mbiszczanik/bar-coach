@@ -6,7 +6,8 @@ Exit codes: 0 ok; 1 resolve-user found nothing; 2 configuration error;
 import-raw had failures; 6 match not found / not analysable / nothing to explore /
 nothing to trend / nothing to render (nothing computed, no playbooks) / nothing to export (widget) / too little
 build-order data; 7 player model not written (malformed markers or write error) or
-a playbook is malformed or not UTF-8, or cannot be exported (render, widget); 130 interrupted.
+a playbook is malformed or not UTF-8, or cannot be exported (render, widget), or a config was not installed
+(widget --install); 130 interrupted.
 """
 
 from __future__ import annotations
@@ -474,8 +475,20 @@ def cmd_render(args: argparse.Namespace) -> int:
 
 def cmd_widget(args: argparse.Namespace) -> int:
     """The checklist widget config, generated from the playbooks (no user id, no database)."""
-    from barcoach.widget import WidgetError, build_config, collect, write_atomic
+    from barcoach.widget import InstallError, WidgetError, build_config, collect, install_config, write_atomic
 
+    if (args.install is None) != (args.to is None) or (args.accept_changes and not args.install) or (
+            args.install and (args.map or args.out)):
+        print("--install FILE and --to LIVE go together, with no --map or --out; --accept-changes needs them",
+              file=sys.stderr)
+        return 2
+    if args.install:
+        try:
+            install_config(Path(args.install), Path(args.to), args.accept_changes)
+        except InstallError as e:
+            print(str(e), file=sys.stderr)
+            return 7
+        return 0
     root = Path(args.root) if args.root else Path(__file__).resolve().parent.parent
     out = Path(args.out) if args.out else root / "build" / "barcoach_checklist.lua"
     try:
@@ -641,6 +654,10 @@ def build_parser() -> argparse.ArgumentParser:
     wd.add_argument("--root", help="repo root (defaults to this checkout)")
     wd.add_argument("--map", help="export this map only: the in-game map name or the playbook folder slug")
     wd.add_argument("--out", help="output file, replaced whole (default: build/barcoach_checklist.lua under the repo root)")
+    wd.add_argument("--install", metavar="FILE", help="install this generated config at --to, after a backup and a comparison")
+    wd.add_argument("--to", metavar="LIVE", help="the live config in your BAR data folder, used only with --install")
+    wd.add_argument("--accept-changes", action="store_true",
+                    help="with --install: go on although a list, spot, reminder or build step of the live config is lost")
     wd.set_defaults(func=cmd_widget)
 
     bd = sub.add_parser("buildorder", help="your opening build order against the top quartile on one position (reads data/raw)")
