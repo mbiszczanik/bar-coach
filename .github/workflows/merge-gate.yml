@@ -1,0 +1,51 @@
+name: merge-gate
+
+# pull_request_target: this file and tools/merge_gate.py come from main, so a pull request cannot change its own gate.
+# Never check out or run the pull request's code here.
+on:
+  pull_request_target:
+    # The same types as in ci.yml: the gate waits for the ci run of the same event.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  actions: read
+
+concurrency:
+  group: merge-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge-gate:
+    runs-on: ubuntu-slim
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      BASE: ${{ github.event.pull_request.base.ref }}
+      SINCE: ${{ github.event.pull_request.updated_at }}
+      # The run-name of ci.yml. The API shows the live base of a run's pull request, not the one it tested.
+      RUN_TITLE: "PR ${{ github.event.pull_request.number }} into ${{ github.event.pull_request.base.ref }} at ${{ github.event.pull_request.base.sha }}"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Wait for the ci run of this event
+        run: |
+          for _ in $(seq 80); do
+            sleep 15
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$HEAD&per_page=100" --jq \
+              '[.workflow_runs[] | select(.created_at >= env.SINCE and .display_title == env.RUN_TITLE)] | max_by(.run_number) | select(.status == "completed") | .id')
+            if [ -n "$run" ]; then break; fi
+          done
+          if [ -z "$run" ]; then echo "::error::no finished ci run for this event after 20 minutes"; exit 1; fi
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq \
+            '[.jobs[] | select(.conclusion == "success") | .name] | any(. == "test") and any(. == "test-windows")')
+          if [ "$passed" != true ]; then echo "::error::test or test-windows did not succeed in ci run $run"; exit 1; fi
+      - run: python3 -I tools/merge_gate.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --require test --require test-windows
+      - name: The pull request did not move meanwhile
+        run: test "$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json headRefOid,baseRefName --jq '.headRefOid + " " + .baseRefName')" = "$HEAD $BASE"

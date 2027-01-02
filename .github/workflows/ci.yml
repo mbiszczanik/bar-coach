@@ -1,10 +1,12 @@
 name: ci
+# merge-gate.yml matches this name: it records the base commit the run tested.
+run-name: ${{ github.event_name == 'pull_request' && format('PR {0} into {1} at {2}', github.event.pull_request.number, github.event.pull_request.base.ref, github.event.pull_request.base.sha) || '' }}
 
 on:
   push:
     branches: [main]
   pull_request:
-    # edited: merge-gate reads the pull request text.
+    # edited: a changed base branch needs a new test run.
     types: [opened, synchronize, reopened, edited]
 
 permissions:
@@ -52,20 +54,3 @@ jobs:
           version: 2026.11.2
           cache: false
       - run: mise run check
-
-  merge-gate:
-    needs: [test, test-windows]
-    # Runs after a failed test too: a skipped job would count as passed.
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v7
-      # -I: a module added to tools/ by the pull request cannot replace a standard one.
-      - run: python3 -I tools/merge_gate.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --require test --require test-windows
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
