@@ -14,7 +14,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- The `buildorder` skill may copy the generated checklist config into the player's BAR data folder when the player allows it, after a backup and a comparison that keeps the player's own entries.
+- New `widget --install FILE --to LIVE` puts a generated checklist config in the BAR data folder: it keeps backups, prints every difference, overwrites nothing and stops when an entry of yours would be lost (`docs/cli.md`). The `buildorder` skill may run it when the player allows it.
 
 ### Fixed
 

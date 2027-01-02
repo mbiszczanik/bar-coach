@@ -23,7 +23,7 @@ one list per playbook that has `reminders` or `build` (named after the spot, or
 file. `--map` takes the in-game map name or the folder slug and exports that map only.
 `position`, used on a map without `spots`, is the first list. The command exits 6 when no
 playbook has any of the keys and 7 when a playbook is malformed; it writes no file then.
-It never touches your BAR data folder: you copy the file there yourself (step 3 below).
+Only `widget --install` writes into your BAR data folder (see [Update](#update-the-config)).
 
 ## Install
 
@@ -36,6 +36,19 @@ It never touches your BAR data folder: you copy the file there yourself (step 3 
    lists with your own, at most three reminders per list.
 4. Start a skirmish against AI, press F11 and enable "bar-coach checklist". The console
    prints which list it loaded, or that the config file is missing.
+
+## Update the config
+
+```
+python -m barcoach widget --install build/barcoach_checklist.lua --to "<data folder>/LuaUI/Config/barcoach_checklist.lua"
+```
+
+It prints what changes, keeps your old config as `barcoach_checklist.lua.bakN` and puts the new
+one in place. If the new file would drop or change one of your lists, spots, reminders or build
+steps, it stops and names them; add `--accept-changes` when that is what you want. Other settings,
+such as `showSeconds` or `buildPanel`, change without that question, so read the printed list.
+It is the only command that writes into the BAR data folder, and only at the path you pass.
+Details: [cli.md](cli.md#widget).
 
 ## Use
 
