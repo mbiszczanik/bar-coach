@@ -50,6 +50,8 @@ It never touches your BAR data folder: you copy the file there yourself (step 3 
   is usually the wrong one.
 - `position` names the list used when the map has no `spots` entry. Type
   `/luaui barcoach tech` in the chat to switch to the `tech` list during a game.
+- A reminder with `faction = "arm"` (or `cor`, `leg`) shows only when your commander has that
+  faction; while the faction is unknown it is held back. Without `faction` it shows to everyone.
 - A reminder appears at its time and stays `showSeconds` seconds. Set
   `energyWarning = false` to turn the energy warning off.
 - The widget does not run for spectators.
